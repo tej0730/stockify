@@ -1,0 +1,55 @@
+{% extends 'core/base.html' %}
+{% load static %}
+
+{% block content %}
+<div class="container mt-4">
+    <div class="card">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <h4 class="mb-0">Transaction History</h4>
+            <div>
+                <a href="{% url 'portfolio' %}" class="btn btn-outline-primary me-2">View Portfolio</a>
+                <a href="{% url 'explore_stocks' %}" class="btn btn-primary">Trade Stocks</a>
+            </div>
+        </div>
+        <div class="card-body">
+            {% if transactions %}
+            <div class="table-responsive">
+                <table class="table table-hover">
+                    <thead>
+                        <tr>
+                            <th>Date & Time (IST)</th>
+                            <th>Stock</th>
+                            <th>Type</th>
+                            <th>Quantity</th>
+                            <th>Price</th>
+                            <th>Total Amount</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for transaction in transactions %}
+                        <tr>
+                            <td>{{ transaction.transaction_date|date:"d M Y, h:i A" }}</td>
+                            <td>{{ transaction.stock_symbol }}</td>
+                            <td>
+                                <span class="badge {% if transaction.transaction_type == 'BUY' %}bg-success{% else %}bg-danger{% endif %}">
+                                    {{ transaction.transaction_type }}
+                                </span>
+                            </td>
+                            <td>{{ transaction.quantity }}</td>
+                            <td>₹{{ transaction.price|floatformat:2 }}</td>
+                            <td>₹{{ transaction.total_amount|floatformat:2 }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="text-center py-4">
+                <p class="mb-3">No transactions yet. Start trading to see your transaction history!</p>
+                <a href="{% url 'explore_stocks' %}" class="btn btn-primary">Start Trading</a>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %} 

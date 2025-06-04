@@ -1,0 +1,167 @@
+{% extends 'core/base.html' %}
+{% load static %}
+
+{% block extra_css %}
+<style>
+    .stock-card {
+        transition: transform 0.2s;
+    }
+    .stock-card:hover {
+        transform: translateY(-5px);
+    }
+    .positive-change {
+        color: #198754;
+    }
+    .negative-change {
+        color: #dc3545;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<!-- Main Content -->
+<div class="container mt-4">
+    <div class="row justify-content-between align-items-center mb-4">
+        <div class="col">
+            <h2>My Watchlist</h2>
+        </div>
+        <div class="col text-end">
+            <a href="{% url 'explore_stocks' %}" class="btn btn-primary">
+                <i class="bi bi-plus-circle"></i> Add More Stocks
+            </a>
+        </div>
+    </div>
+
+    {% if watchlist %}
+        <div class="row">
+            {% for stock in watchlist %}
+                <div class="col-md-6 col-lg-4 mb-4">
+                    <div class="card shadow-sm stock-card">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between align-items-center mb-3">
+                                <h5 class="card-title mb-0">{{ stock.symbol }}</h5>
+                                <span class="badge bg-primary">Live</span>
+                            </div>
+                            <h6 class="text-muted mb-3">{{ stock.name }}</h6>
+                            <div class="d-flex justify-content-between align-items-center mb-3">
+                                <div>
+                                    <h3 class="mb-0">₹{{ stock.price|floatformat:2 }}</h3>
+                                    {% if stock.change != 'N/A' %}
+                                        <span class="{% if stock.change >= 0 %}positive-change{% else %}negative-change{% endif %}">
+                                            <i class="bi {% if stock.change >= 0 %}bi-arrow-up{% else %}bi-arrow-down{% endif %}"></i>
+                                            {{ stock.change|floatformat:2 }}%
+                                        </span>
+                                    {% endif %}
+                                </div>
+                                <div>
+                                    <button type="button" class="btn btn-success me-2" onclick="openTradeModal('{{ stock.symbol }}', 'BUY')">
+                                        <i class="bi bi-cart-plus"></i> Buy
+                                    </button>
+                                    <form method="post" action="{% url 'remove_from_watchlist' %}" class="d-inline">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="symbol" value="{{ stock.symbol }}">
+                                        <button type="submit" class="btn btn-outline-danger">
+                                            <i class="bi bi-trash"></i> Remove
+                                        </button>
+                                    </form>
+                                </div>
+                            </div>
+                            <hr>
+                            <div class="row g-2">
+                                <div class="col-6">
+                                    <small class="text-muted d-block">Volume</small>
+                                    <span>{{ stock.volume|default:'N/A' }}</span>
+                                </div>
+                                {% if stock.market_cap %}
+                                    <div class="col-6">
+                                        <small class="text-muted d-block">Market Cap</small>
+                                        <span>₹{{ stock.market_cap|floatformat:0|default:'N/A' }} Cr</span>
+                                    </div>
+                                {% endif %}
+                                {% if stock.pe_ratio %}
+                                    <div class="col-6">
+                                        <small class="text-muted d-block">P/E Ratio</small>
+                                        <span>{{ stock.pe_ratio|floatformat:2|default:'N/A' }}</span>
+                                    </div>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+    {% else %}
+        <div class="text-center py-5">
+            <i class="bi bi-bookmark-star display-1 text-muted mb-3"></i>
+            <h3>Your watchlist is empty</h3>
+            <p class="text-muted">Start adding stocks to track their performance!</p>
+            <a href="{% url 'explore_stocks' %}" class="btn btn-primary">
+                <i class="bi bi-search"></i> Explore Stocks
+            </a>
+        </div>
+    {% endif %}
+</div>
+
+<!-- Trade Modal -->
+<div class="modal fade" id="tradeModal" tabindex="-1" aria-labelledby="tradeModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="tradeModalLabel">Trade Stock</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <form id="tradeForm">
+                    {% csrf_token %}
+                    <input type="hidden" id="symbol" name="symbol">
+                    <input type="hidden" id="trade_type" name="trade_type">
+                    <div class="mb-3">
+                        <label for="quantity" class="form-label">Quantity</label>
+                        <input type="number" class="form-control" id="quantity" name="quantity" min="1" required>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" onclick="submitTrade()">Confirm Trade</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function openTradeModal(symbol, tradeType) {
+    document.getElementById('symbol').value = symbol;
+    document.getElementById('trade_type').value = tradeType;
+    document.getElementById('tradeModalLabel').textContent = `${tradeType} ${symbol}`;
+    new bootstrap.Modal(document.getElementById('tradeModal')).show();
+}
+
+function submitTrade() {
+    const form = document.getElementById('tradeForm');
+    const formData = new FormData(form);
+
+    fetch('{% url "trade_stock" %}', {
+        method: 'POST',
+        body: formData,
+        headers: {
+            'X-Requested-With': 'XMLHttpRequest'
+        }
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            window.location.reload();
+        } else {
+            alert(data.error || 'An error occurred during the trade');
+        }
+    })
+    .catch(error => {
+        alert('An error occurred during the trade');
+        console.error('Error:', error);
+    });
+}
+</script>
+{% endblock %} 

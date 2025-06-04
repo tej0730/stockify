@@ -1,0 +1,178 @@
+{% extends 'core/base.html' %}
+{% load static %}
+
+{% block extra_css %}
+<style>
+    .indicator-card {
+        height: 100%;
+        transition: transform 0.2s;
+    }
+    .indicator-card:hover {
+        transform: translateY(-5px);
+    }
+    .chart-container {
+        background-color: white;
+        border-radius: 8px;
+        padding: 15px;
+        margin-bottom: 20px;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    }
+    .indicator-value {
+        font-size: 1.2rem;
+        font-weight: 500;
+    }
+    .indicator-label {
+        color: #6c757d;
+        font-size: 0.9rem;
+    }
+    .bullish {
+        color: #198754;
+    }
+    .bearish {
+        color: #dc3545;
+    }
+    .neutral {
+        color: #6c757d;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+    <div class="row">
+        <div class="col-12">
+            <h2 class="mb-4">Technical Analysis - {{ symbol }}</h2>
+            
+            {% if error %}
+                <div class="alert alert-danger">
+                    {{ error }}
+                </div>
+            {% else %}
+                <!-- Technical Indicators Summary -->
+                <div class="card mb-4">
+                    <div class="card-header">
+                        <h4>Technical Indicators Summary</h4>
+                    </div>
+                    <div class="card-body">
+                        <div class="row">
+                            <!-- Moving Averages -->
+                            <div class="col-md-4 mb-3">
+                                <div class="card indicator-card">
+                                    <div class="card-body">
+                                        <h5 class="card-title">Moving Averages</h5>
+                                        <div class="mb-2">
+                                            <span class="indicator-label">Current Price:</span>
+                                            <span class="indicator-value">₹{{ results.latest.price|floatformat:2 }}</span>
+                                        </div>
+                                        <div class="mb-2">
+                                            <span class="indicator-label">SMA (50):</span>
+                                            <span class="indicator-value {% if results.latest.price > results.latest.sma50 %}bullish{% else %}bearish{% endif %}">
+                                                ₹{{ results.latest.sma50|floatformat:2 }}
+                                            </span>
+                                        </div>
+                                        <div class="mb-2">
+                                            <span class="indicator-label">SMA (200):</span>
+                                            <span class="indicator-value {% if results.latest.price > results.latest.sma200 %}bullish{% else %}bearish{% endif %}">
+                                                ₹{{ results.latest.sma200|floatformat:2 }}
+                                            </span>
+                                        </div>
+                                        <div class="mb-2">
+                                            <span class="indicator-label">EMA (20):</span>
+                                            <span class="indicator-value {% if results.latest.price > results.latest.ema20 %}bullish{% else %}bearish{% endif %}">
+                                                ₹{{ results.latest.ema20|floatformat:2 }}
+                                            </span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <!-- RSI and MACD -->
+                            <div class="col-md-4 mb-3">
+                                <div class="card indicator-card">
+                                    <div class="card-body">
+                                        <h5 class="card-title">Momentum Indicators</h5>
+                                        <div class="mb-2">
+                                            <span class="indicator-label">RSI (14):</span>
+                                            <span class="indicator-value {% if results.latest.rsi > 70 %}bearish{% elif results.latest.rsi < 30 %}bullish{% else %}neutral{% endif %}">
+                                                {{ results.latest.rsi|floatformat:2 }}
+                                            </span>
+                                        </div>
+                                        <div class="mb-2">
+                                            <span class="indicator-label">MACD:</span>
+                                            <span class="indicator-value {% if results.latest.macd > results.latest.signal_line %}bullish{% else %}bearish{% endif %}">
+                                                {{ results.latest.macd|floatformat:2 }}
+                                            </span>
+                                        </div>
+                                        <div class="mb-2">
+                                            <span class="indicator-label">Signal Line:</span>
+                                            <span class="indicator-value">
+                                                {{ results.latest.signal_line|floatformat:2 }}
+                                            </span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <!-- Bollinger Bands -->
+                            <div class="col-md-4 mb-3">
+                                <div class="card indicator-card">
+                                    <div class="card-body">
+                                        <h5 class="card-title">Bollinger Bands</h5>
+                                        <div class="mb-2">
+                                            <span class="indicator-label">Upper Band:</span>
+                                            <span class="indicator-value">₹{{ results.latest.bb_upper|floatformat:2 }}</span>
+                                        </div>
+                                        <div class="mb-2">
+                                            <span class="indicator-label">Middle Band:</span>
+                                            <span class="indicator-value">₹{{ results.latest.bb_middle|floatformat:2 }}</span>
+                                        </div>
+                                        <div class="mb-2">
+                                            <span class="indicator-label">Lower Band:</span>
+                                            <span class="indicator-value">₹{{ results.latest.bb_lower|floatformat:2 }}</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Charts -->
+                <div class="row">
+                    <!-- Price with Moving Averages -->
+                    <div class="col-12 mb-4">
+                        <div class="chart-container">
+                            <h4 class="mb-3">Price and Moving Averages</h4>
+                            <img src="data:image/png;base64,{{ results.plots.price_ma }}" class="img-fluid" alt="Price and Moving Averages Chart">
+                        </div>
+                    </div>
+                    
+                    <!-- RSI -->
+                    <div class="col-12 mb-4">
+                        <div class="chart-container">
+                            <h4 class="mb-3">Relative Strength Index (RSI)</h4>
+                            <img src="data:image/png;base64,{{ results.plots.rsi }}" class="img-fluid" alt="RSI Chart">
+                        </div>
+                    </div>
+                    
+                    <!-- MACD -->
+                    <div class="col-12 mb-4">
+                        <div class="chart-container">
+                            <h4 class="mb-3">MACD</h4>
+                            <img src="data:image/png;base64,{{ results.plots.macd }}" class="img-fluid" alt="MACD Chart">
+                        </div>
+                    </div>
+                    
+                    <!-- Bollinger Bands -->
+                    <div class="col-12 mb-4">
+                        <div class="chart-container">
+                            <h4 class="mb-3">Bollinger Bands</h4>
+                            <img src="data:image/png;base64,{{ results.plots.bollinger }}" class="img-fluid" alt="Bollinger Bands Chart">
+                        </div>
+                    </div>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %} 

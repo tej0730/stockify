@@ -1,0 +1,283 @@
+{% extends 'core/base.html' %}
+{% load static %}
+
+{% block extra_css %}
+<style>
+    .stock-card {
+        transition: transform 0.2s;
+    }
+    .stock-card:hover {
+        transform: translateY(-5px);
+    }
+    .filter-section {
+        background-color: #f8f9fa;
+        border-radius: 8px;
+        padding: 15px;
+    }
+    .example-search {
+        cursor: pointer;
+        padding: 8px;
+        border-radius: 4px;
+        transition: background-color 0.2s;
+    }
+    .example-search:hover {
+        background-color: #e9ecef;
+    }
+    .positive-change { color: #198754; }
+    .negative-change { color: #dc3545; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+    <div class="row">
+        <!-- Search and Filters Column -->
+        <div class="col-md-4">
+            <div class="filter-section mb-4">
+                <h4>Stock Search</h4>
+                <form method="get" id="searchForm">
+                    <div class="mb-3">
+                        <label for="q" class="form-label">Search Query</label>
+                        <input type="text" class="form-control" id="q" name="q" value="{{ request.GET.q }}" placeholder="Enter stock name or symbol">
+                    </div>
+
+                    <h5 class="mt-4">Filters</h5>
+                    <div class="mb-3">
+                        <label for="sector" class="form-label">Sector</label>
+                        <select class="form-select" id="sector" name="sector">
+                            <option value="">All Sectors</option>
+                            {% for sector in sectors %}
+                            <option value="{{ sector }}" {% if applied_filters.sector == sector %}selected{% endif %}>
+                                {{ sector }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="exchange" class="form-label">Exchange</label>
+                        <select class="form-select" id="exchange" name="exchange">
+                            <option value="">Both</option>
+                            <option value="NSE" {% if applied_filters.exchange == 'NSE' %}selected{% endif %}>NSE</option>
+                            <option value="BSE" {% if applied_filters.exchange == 'BSE' %}selected{% endif %}>BSE</option>
+                        </select>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-6">
+                            <div class="mb-3">
+                                <label for="min_price" class="form-label">Min Price</label>
+                                <input type="number" class="form-control" id="min_price" name="min_price" value="{{ applied_filters.min_price }}">
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <div class="mb-3">
+                                <label for="max_price" class="form-label">Max Price</label>
+                                <input type="number" class="form-control" id="max_price" name="max_price" value="{{ applied_filters.max_price }}">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="min_market_cap" class="form-label">Min Market Cap (Cr)</label>
+                        <input type="number" class="form-control" id="min_market_cap" name="min_market_cap" value="{{ applied_filters.min_market_cap }}">
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="max_pe" class="form-label">Max P/E Ratio</label>
+                        <input type="number" class="form-control" id="max_pe" name="max_pe" value="{{ applied_filters.max_pe }}">
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="sort_by" class="form-label">Sort By</label>
+                        <select class="form-select" id="sort_by" name="sort_by">
+                            <option value="market_cap" {% if applied_filters.sort_by == 'market_cap' %}selected{% endif %}>Market Cap</option>
+                            <option value="price" {% if applied_filters.sort_by == 'price' %}selected{% endif %}>Price</option>
+                            <option value="volume" {% if applied_filters.sort_by == 'volume' %}selected{% endif %}>Volume</option>
+                            <option value="pe_ratio" {% if applied_filters.sort_by == 'pe_ratio' %}selected{% endif %}>P/E Ratio</option>
+                            <option value="dividend_yield" {% if applied_filters.sort_by == 'dividend_yield' %}selected{% endif %}>Dividend Yield</option>
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="sort_order" class="form-label">Sort Order</label>
+                        <select class="form-select" id="sort_order" name="sort_order">
+                            <option value="desc" {% if applied_filters.sort_order == 'desc' %}selected{% endif %}>Highest First</option>
+                            <option value="asc" {% if applied_filters.sort_order == 'asc' %}selected{% endif %}>Lowest First</option>
+                        </select>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary w-100">Search</button>
+                    <button type="button" class="btn btn-outline-secondary w-100 mt-2" onclick="resetForm()">Reset Filters</button>
+                </form>
+            </div>
+
+            <!-- Example Searches -->
+            <div class="filter-section">
+                <h5>Example Searches</h5>
+                {% for example in example_searches %}
+                <div class="example-search mb-2" onclick="applyExampleSearch('{{ example.query }}', {{ example.filters|default:'null'|safe }})">
+                    <strong>{{ example.query }}</strong>
+                    <p class="text-muted mb-0 small">{{ example.description }}</p>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+
+        <!-- Results Column -->
+        <div class="col-md-8">
+            {% if request.GET.q %}
+                <h4>Search Results for "{{ request.GET.q }}"</h4>
+                {% if results %}
+                    {% for stock in results %}
+                    <div class="card stock-card mb-3">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between align-items-start">
+                                <div>
+                                    <h5 class="card-title mb-1">
+                                        {{ stock.symbol }}
+                                        <span class="badge bg-primary">{{ stock.exchange }}</span>
+                                    </h5>
+                                    <h6 class="text-muted">{{ stock.name }}</h6>
+                                </div>
+                                <div class="text-end">
+                                    <h4 class="mb-0">₹{{ stock.price|floatformat:2 }}</h4>
+                                    <span class="{% if stock.price_change >= 0 %}positive-change{% else %}negative-change{% endif %}">
+                                        <i class="bi {% if stock.price_change >= 0 %}bi-arrow-up{% else %}bi-arrow-down{% endif %}"></i>
+                                        {{ stock.price_change_percent|floatformat:2 }}%
+                                    </span>
+                                </div>
+                            </div>
+
+                            <div class="row mt-3">
+                                <div class="col-6">
+                                    <small class="text-muted">Market Cap</small>
+                                    <div>{{ stock.market_cap_fmt }}</div>
+                                </div>
+                                <div class="col-6">
+                                    <small class="text-muted">Volume</small>
+                                    <div>{{ stock.volume_fmt }}</div>
+                                </div>
+                            </div>
+
+                            <div class="row mt-2">
+                                <div class="col-4">
+                                    <small class="text-muted">P/E Ratio</small>
+                                    <div>{{ stock.pe_ratio|floatformat:2 }}</div>
+                                </div>
+                                <div class="col-4">
+                                    <small class="text-muted">Dividend Yield</small>
+                                    <div>{{ stock.dividend_yield|floatformat:2 }}%</div>
+                                </div>
+                                <div class="col-4">
+                                    <small class="text-muted">ROE</small>
+                                    <div>{{ stock.roe|floatformat:2 }}%</div>
+                                </div>
+                            </div>
+
+                            <hr>
+
+                            <div class="d-flex justify-content-between align-items-center">
+                                <div>
+                                    <span class="badge bg-secondary">{{ stock.sector }}</span>
+                                    {% if stock.industry %}
+                                        <span class="badge bg-light text-dark">{{ stock.industry }}</span>
+                                    {% endif %}
+                                </div>
+                                <div>
+                                    <button class="btn btn-success btn-sm" onclick="openTradeModal('{{ stock.symbol }}', 'BUY')">
+                                        <i class="bi bi-cart-plus"></i> Buy
+                                    </button>
+                                    <button class="btn btn-outline-primary btn-sm" onclick="addToWatchlist('{{ stock.symbol }}')">
+                                        <i class="bi bi-bookmark-plus"></i> Watch
+                                    </button>
+                                </div>
+                            </div>
+
+                            {% if stock.description %}
+                            <div class="mt-3">
+                                <button class="btn btn-link btn-sm p-0" type="button" data-bs-toggle="collapse" data-bs-target="#desc{{ forloop.counter }}">
+                                    Show Description
+                                </button>
+                                <div class="collapse" id="desc{{ forloop.counter }}">
+                                    <div class="card card-body mt-2">
+                                        {{ stock.description }}
+                                    </div>
+                                </div>
+                            </div>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% endfor %}
+                {% else %}
+                    <div class="alert alert-info">
+                        No stocks found matching your criteria.
+                    </div>
+                {% endif %}
+            {% else %}
+                <div class="text-center py-5">
+                    <i class="bi bi-search display-1 text-muted"></i>
+                    <h4 class="mt-3">Search for Stocks</h4>
+                    <p class="text-muted">Use the search form to find stocks by name, symbol, or sector</p>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Trade Modal (reuse from other templates) -->
+<div class="modal fade" id="tradeModal" tabindex="-1">
+    <!-- ... trade modal content ... -->
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function resetForm() {
+    document.getElementById('searchForm').reset();
+}
+
+function applyExampleSearch(query, filters) {
+    const form = document.getElementById('searchForm');
+    form.querySelector('#q').value = query;
+    
+    // Reset all filters first
+    form.reset();
+    
+    // Apply filters if provided
+    if (filters) {
+        Object.keys(filters).forEach(key => {
+            const input = form.querySelector(`#${key}`);
+            if (input) {
+                input.value = filters[key];
+            }
+        });
+    }
+    
+    form.submit();
+}
+
+function addToWatchlist(symbol) {
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = '{% url "add_to_watchlist" %}';
+    
+    const csrf = document.createElement('input');
+    csrf.type = 'hidden';
+    csrf.name = 'csrfmiddlewaretoken';
+    csrf.value = '{{ csrf_token }}';
+    
+    const symbolInput = document.createElement('input');
+    symbolInput.type = 'hidden';
+    symbolInput.name = 'symbol';
+    symbolInput.value = symbol;
+    
+    form.appendChild(csrf);
+    form.appendChild(symbolInput);
+    document.body.appendChild(form);
+    form.submit();
+}
+
+// Reuse the openTradeModal and submitTrade functions from stock_search.js
+</script>
+{% endblock %} 

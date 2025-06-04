@@ -1,0 +1,241 @@
+{% extends 'core/base.html' %}
+{% load static %}
+
+{% block content %}
+<div class="container mt-4">
+    <!-- Portfolio Summary Cards -->
+    <div class="row mb-4">
+        <div class="col-md-3">
+            <div class="card shadow-sm">
+                <div class="card-body">
+                    <h6 class="text-muted mb-1">Available Funds</h6>
+                    <h4 class="mb-0">₹{{ virtual_funds|floatformat:2 }}</h4>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card shadow-sm">
+                <div class="card-body">
+                    <h6 class="text-muted mb-1">Total Invested</h6>
+                    <h4 class="mb-0">₹{{ total_invested|floatformat:2 }}</h4>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card shadow-sm">
+                <div class="card-body">
+                    <h6 class="text-muted mb-1">Portfolio Value</h6>
+                    <h4 class="mb-0">₹{{ total_portfolio_value|floatformat:2 }}</h4>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card shadow-sm">
+                <div class="card-body">
+                    <h6 class="text-muted mb-1">Total Assets</h6>
+                    <h4 class="mb-0">₹{{ total_assets|floatformat:2 }}</h4>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Overall Profit/Loss Card -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card shadow-sm">
+                <div class="card-body">
+                    <h5 class="card-title">Overall Portfolio Performance</h5>
+                    <div class="row">
+                        <div class="col-md-6">
+                            <h6 class="text-muted mb-1">Total Profit/Loss</h6>
+                            <h4 class="mb-2 {% if total_profit_loss >= 0 %}text-success{% else %}text-danger{% endif %}">
+                                {% if total_profit_loss >= 0 %}+{% endif %}₹{{ total_profit_loss|floatformat:2 }}
+                            </h4>
+                        </div>
+                        <div class="col-md-6">
+                            <h6 class="text-muted mb-1">Overall Return</h6>
+                            <h4 class="mb-2 {% if overall_profit_loss_percentage >= 0 %}text-success{% else %}text-danger{% endif %}">
+                                {% if overall_profit_loss_percentage >= 0 %}+{% endif %}{{ overall_profit_loss_percentage|floatformat:2 }}%
+                            </h4>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <h4 class="mb-0">Your Portfolio</h4>
+            <a href="{% url 'explore_stocks' %}" class="btn btn-primary">Trade Stocks</a>
+        </div>
+        <div class="card-body">
+            {% if portfolio %}
+            <div class="table-responsive">
+                <table class="table table-hover">
+                    <thead>
+                        <tr>
+                            <th>Symbol</th>
+                            <th>Quantity</th>
+                            <th>Avg. Buy Price</th>
+                            <th>Current Price</th>
+                            <th>Total Invested</th>
+                            <th>Current Value</th>
+                            <th>Profit/Loss</th>
+                            <th>P/L %</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in portfolio %}
+                        <tr>
+                            <td>{{ item.symbol }}</td>
+                            <td>{{ item.quantity }}</td>
+                            <td>₹{{ item.avg_price|floatformat:2 }}</td>
+                            <td>₹{{ item.current_price|floatformat:2 }}</td>
+                            <td>₹{{ item.total_invested|floatformat:2 }}</td>
+                            <td>₹{{ item.current_value|floatformat:2 }}</td>
+                            <td class="{% if item.profit_loss >= 0 %}text-success{% else %}text-danger{% endif %}">
+                                ₹{{ item.profit_loss|floatformat:2 }}
+                            </td>
+                            <td class="{% if item.profit_loss_percentage >= 0 %}text-success{% else %}text-danger{% endif %}">
+                                {{ item.profit_loss_percentage|floatformat:2 }}%
+                            </td>
+                            <td>
+                                <button class="btn btn-success btn-sm" onclick="openTradeModal('{{ item.symbol }}', 'SELL')">
+                                    Sell
+                                </button>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="text-center py-4">
+                <p class="mb-3">Your portfolio is empty. Start trading to build your portfolio!</p>
+                <a href="{% url 'explore_stocks' %}" class="btn btn-primary">Explore Stocks</a>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Trade Modal -->
+<div class="modal fade" id="tradeModal" tabindex="-1" aria-labelledby="tradeModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="tradeModalLabel">Trade Stock</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <form id="tradeForm">
+                    {% csrf_token %}
+                    <input type="hidden" id="symbol" name="symbol">
+                    <input type="hidden" id="trade_type" name="trade_type">
+                    <div class="mb-3">
+                        <label for="quantity" class="form-label">Quantity</label>
+                        <input type="number" class="form-control" id="quantity" name="quantity" min="1" required>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" onclick="submitTrade()">Confirm Trade</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Add Funds Modal -->
+<div class="modal fade" id="addFundsModal" tabindex="-1" aria-labelledby="addFundsModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="addFundsModalLabel">Add Virtual Funds</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <form id="addFundsForm">
+                    {% csrf_token %}
+                    <div class="mb-3">
+                        <label for="amount" class="form-label">Amount (₹)</label>
+                        <input type="number" class="form-control" id="amount" name="amount" min="1" step="0.01" required>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-success" onclick="submitAddFunds()">Add Funds</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function openTradeModal(symbol, tradeType) {
+    document.getElementById('symbol').value = symbol;
+    document.getElementById('trade_type').value = tradeType;
+    document.getElementById('tradeModalLabel').textContent = `${tradeType} ${symbol}`;
+    new bootstrap.Modal(document.getElementById('tradeModal')).show();
+}
+
+function submitTrade() {
+    const form = document.getElementById('tradeForm');
+    const formData = new FormData(form);
+
+    fetch('{% url "trade_stock" %}', {
+        method: 'POST',
+        body: formData,
+        headers: {
+            'X-Requested-With': 'XMLHttpRequest'
+        }
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            window.location.reload();
+        } else {
+            alert(data.error || 'An error occurred during the trade');
+        }
+    })
+    .catch(error => {
+        alert('An error occurred during the trade');
+        console.error('Error:', error);
+    });
+}
+
+function openAddFundsModal() {
+    new bootstrap.Modal(document.getElementById('addFundsModal')).show();
+}
+
+function submitAddFunds() {
+    const form = document.getElementById('addFundsForm');
+    const formData = new FormData(form);
+
+    fetch('{% url "add_virtual_funds" %}', {
+        method: 'POST',
+        body: formData,
+        headers: {
+            'X-Requested-With': 'XMLHttpRequest'
+        }
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            window.location.reload();
+        } else {
+            alert(data.error || 'An error occurred while adding funds');
+        }
+    })
+    .catch(error => {
+        alert('An error occurred while adding funds');
+        console.error('Error:', error);
+    });
+}
+</script>
+{% endblock %} 

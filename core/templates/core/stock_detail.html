@@ -1,0 +1,273 @@
+{% extends 'core/base.html' %}
+{% load static %}
+
+{% block extra_css %}
+<style>
+    .stock-header {
+        background: linear-gradient(135deg, #1a237e, #0d47a1);
+        color: white;
+        padding: 2rem 0;
+        margin-bottom: 2rem;
+    }
+    .price-change-positive {
+        color: #4caf50;
+    }
+    .price-change-negative {
+        color: #f44336;
+    }
+    .info-card {
+        height: 100%;
+        transition: transform 0.2s;
+    }
+    .info-card:hover {
+        transform: translateY(-5px);
+    }
+    .analysis-tool {
+        transition: all 0.3s ease;
+        border-radius: 10px;
+        border: 1px solid #e0e0e0;
+    }
+    .analysis-tool:hover {
+        transform: translateY(-5px);
+        box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+    }
+    .tool-icon {
+        font-size: 2rem;
+        margin-bottom: 1rem;
+    }
+    .metric-label {
+        font-size: 0.9rem;
+        color: #666;
+    }
+    .metric-value {
+        font-size: 1.1rem;
+        font-weight: 500;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<!-- Stock Header -->
+<div class="stock-header">
+    <div class="container">
+        <div class="row align-items-center">
+            <div class="col-md-6">
+                <h1 class="mb-2">{{ stock_info.name }}</h1>
+                <h4 class="mb-0">{{ stock_info.symbol }}</h4>
+            </div>
+            <div class="col-md-6 text-md-end">
+                <h2 class="mb-2">₹{{ stock_info.price|floatformat:2 }}</h2>
+                <h5 class="mb-0 {% if stock_info.change >= 0 %}price-change-positive{% else %}price-change-negative{% endif %}">
+                    <i class="bi {% if stock_info.change >= 0 %}bi-arrow-up{% else %}bi-arrow-down{% endif %}"></i>
+                    {{ stock_info.change|floatformat:2 }}%
+                </h5>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="container mb-4">
+    <!-- Quick Actions -->
+    <div class="row mb-4">
+        <div class="col-md-6">
+            <button class="btn btn-primary btn-lg me-2" onclick="openTradeModal('{{ stock_info.symbol }}', 'BUY')">
+                <i class="bi bi-cart-plus"></i> Buy Stock
+            </button>
+            {% if in_watchlist %}
+                <button class="btn btn-outline-success btn-lg" disabled>
+                    <i class="bi bi-bookmark-check-fill"></i> In Watchlist
+                </button>
+            {% else %}
+                <form method="post" action="{% url 'add_to_watchlist' %}" class="d-inline">
+                    {% csrf_token %}
+                    <input type="hidden" name="symbol" value="{{ stock_info.symbol }}">
+                    <button type="submit" class="btn btn-outline-primary btn-lg">
+                        <i class="bi bi-plus-circle"></i> Add to Watchlist
+                    </button>
+                </form>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Key Metrics -->
+    <div class="row mb-4">
+        <div class="col-md-3 mb-3">
+            <div class="card info-card">
+                <div class="card-body">
+                    <h6 class="metric-label">Market Cap</h6>
+                    <div class="metric-value">₹{{ stock_info.market_cap|floatformat:0 }} Cr</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3 mb-3">
+            <div class="card info-card">
+                <div class="card-body">
+                    <h6 class="metric-label">P/E Ratio</h6>
+                    <div class="metric-value">{{ stock_info.pe_ratio|floatformat:2 }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3 mb-3">
+            <div class="card info-card">
+                <div class="card-body">
+                    <h6 class="metric-label">EPS</h6>
+                    <div class="metric-value">₹{{ stock_info.eps|floatformat:2 }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3 mb-3">
+            <div class="card info-card">
+                <div class="card-body">
+                    <h6 class="metric-label">Dividend Yield</h6>
+                    <div class="metric-value">{{ stock_info.dividend_yield|floatformat:2 }}%</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Trading Range -->
+    <div class="row mb-4">
+        <div class="col-md-6 mb-3">
+            <div class="card info-card">
+                <div class="card-body">
+                    <h6 class="metric-label">Day's Range</h6>
+                    <div class="metric-value">₹{{ stock_info.day_low }} - ₹{{ stock_info.day_high }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <div class="card info-card">
+                <div class="card-body">
+                    <h6 class="metric-label">52 Week Range</h6>
+                    <div class="metric-value">₹{{ stock_info.52_week_low }} - ₹{{ stock_info.52_week_high }}</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Analysis Tools -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <h3 class="mb-3">Analysis Tools</h3>
+        </div>
+        <!-- Seasonal Analysis Card -->
+        <div class="col-md-4">
+            <div class="card analysis-tool">
+                <div class="card-body text-center">
+                    <div class="tool-icon text-primary">
+                        <i class="bi bi-graph-up"></i>
+                    </div>
+                    <h5 class="card-title">Seasonal Analysis</h5>
+                    <p class="card-text">Analyze monthly performance patterns and win rates over multiple years.</p>
+                    <a href="{% url 'seasonal_analysis' symbol=stock_info.symbol %}" class="btn btn-primary">
+                        View Analysis
+                    </a>
+                </div>
+            </div>
+        </div>
+        <!-- Placeholder for future analysis tools -->
+        <div class="col-md-4">
+            <div class="card analysis-tool">
+                <div class="card-body text-center">
+                    <div class="tool-icon text-primary">
+                        <i class="bi bi-bar-chart"></i>
+                    </div>
+                    <h5 class="card-title">Technical Analysis</h5>
+                    <p class="card-text">Advanced technical indicators and patterns for informed trading decisions.</p>
+                    <a href="{% url 'technical_analysis' symbol=stock_info.symbol %}" class="btn btn-primary">
+                        View Analysis
+                    </a>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card analysis-tool" style="opacity: 0.7;">
+                <div class="card-body text-center">
+                    <div class="tool-icon text-secondary">
+                        <i class="bi bi-file-earmark-text"></i>
+                    </div>
+                    <h5 class="card-title">Fundamental Analysis</h5>
+                    <p class="card-text">Coming soon: Detailed fundamental analysis and ratios.</p>
+                    <button class="btn btn-secondary" disabled>Coming Soon</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Company Description -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-body">
+                    <h5 class="card-title">About {{ stock_info.name }}</h5>
+                    <p class="card-text">{{ stock_info.description }}</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Trade Modal -->
+<div class="modal fade" id="tradeModal" tabindex="-1" aria-labelledby="tradeModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="tradeModalLabel">Trade Stock</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <form id="tradeForm">
+                    {% csrf_token %}
+                    <input type="hidden" id="symbol" name="symbol" value="{{ stock_info.symbol }}">
+                    <input type="hidden" id="trade_type" name="trade_type">
+                    <div class="mb-3">
+                        <label for="quantity" class="form-label">Quantity</label>
+                        <input type="number" class="form-control" id="quantity" name="quantity" min="1" required>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" onclick="submitTrade()">Confirm Trade</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function openTradeModal(symbol, tradeType) {
+    document.getElementById('symbol').value = symbol;
+    document.getElementById('trade_type').value = tradeType;
+    document.getElementById('tradeModalLabel').textContent = `${tradeType} ${symbol}`;
+    new bootstrap.Modal(document.getElementById('tradeModal')).show();
+}
+
+function submitTrade() {
+    const form = document.getElementById('tradeForm');
+    const formData = new FormData(form);
+
+    fetch('{% url "trade_stock" %}', {
+        method: 'POST',
+        body: formData,
+        headers: {
+            'X-Requested-With': 'XMLHttpRequest'
+        }
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            alert(data.message);
+            window.location.reload();
+        } else {
+            alert(data.error || 'An error occurred during the trade');
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('An error occurred while processing the trade');
+    });
+}
+</script>
+{% endblock %} 

@@ -1,0 +1,60 @@
+{% extends 'core/base.html' %}
+{% load static %}
+
+{% block content %}
+<div class="container mt-4">
+    <div class="row">
+        <div class="col-12">
+            <h2 class="mb-4">Seasonal Analysis - {{ symbol }}</h2>
+            
+            {% if error %}
+                <div class="alert alert-danger">
+                    {{ error }}
+                </div>
+            {% else %}
+                <!-- Display the plot -->
+                {% if plot_data %}
+                    <div class="card mb-4">
+                        <div class="card-body">
+                            <img src="data:image/png;base64,{{ plot_data }}" class="img-fluid" alt="Seasonal Analysis Chart">
+                        </div>
+                    </div>
+                {% endif %}
+
+                <!-- Display monthly statistics -->
+                <div class="card">
+                    <div class="card-header">
+                        <h4>Monthly Statistics ({{ results.years_analyzed }} Years Analysis)</h4>
+                    </div>
+                    <div class="card-body">
+                        <div class="table-responsive">
+                            <table class="table table-striped">
+                                <thead>
+                                    <tr>
+                                        <th>Month</th>
+                                        <th>Win Rate</th>
+                                        <th>Positive Years</th>
+                                        <th>Total Years</th>
+                                        <th>Average Return</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for stat in monthly_stats %}
+                                    <tr>
+                                        <td>{{ stat.month }}</td>
+                                        <td>{{ stat.win_rate }}%</td>
+                                        <td>{{ stat.positive_years }}/{{ stat.total_years }}</td>
+                                        <td>{{ stat.total_years }}</td>
+                                        <td>{{ stat.avg_return }}%</td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %} 

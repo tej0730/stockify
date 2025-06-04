@@ -1,0 +1,62 @@
+{% extends 'core/base.html' %}
+{% load static %}
+
+{% block content %}
+<!-- Main Content -->
+<div class="container mt-4">
+    <div class="row justify-content-center">
+        <div class="col-md-10">
+            <div class="card shadow-sm">
+                <div class="card-body">
+                    <h3 class="text-center mb-4">Dashboard</h3>
+                    <div class="row">
+                        <!-- Portfolio Value Card -->
+                        <div class="col-md-4 mb-3">
+                            <div class="card">
+                                <div class="card-body">
+                                    <h5 class="card-title">Portfolio Value</h5>
+                                    <p class="card-text display-6">₹{{ total_portfolio_value|default:'0.00'|floatformat:2 }}</p>
+                                    {% if total_portfolio_value %}
+                                        <a href="{% url 'portfolio' %}" class="btn btn-outline-primary btn-sm">View Portfolio</a>
+                                    {% else %}
+                                        <p class="text-muted">Start investing to see your portfolio grow!</p>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </div>
+                        <!-- Virtual Funds Card -->
+                        <div class="col-md-4 mb-3">
+                            <div class="card">
+                                <div class="card-body">
+                                    <h5 class="card-title">Virtual Funds</h5>
+                                    <p class="card-text display-6">₹{{ request.user.virtual_funds.balance|default:'0.00'|floatformat:2 }}</p>
+                                    <a href="{% url 'portfolio' %}" class="btn btn-outline-success btn-sm">Manage Funds</a>
+                                </div>
+                            </div>
+                        </div>
+                        <!-- Quick Actions Card -->
+                        <div class="col-md-4 mb-3">
+                            <div class="card">
+                                <div class="card-body">
+                                    <h5 class="card-title">Quick Actions</h5>
+                                    <div class="d-grid gap-2">
+                                        <a href="{% url 'explore_stocks' %}" class="btn btn-primary">
+                                            <i class="bi bi-search"></i> Explore Stocks
+                                        </a>
+                                        <a href="{% url 'watchlist' %}" class="btn btn-outline-primary">
+                                            <i class="bi bi-bookmark"></i> View Watchlist
+                                        </a>
+                                        <a href="{% url 'transaction_history' %}" class="btn btn-outline-primary">
+                                            <i class="bi bi-clock-history"></i> Transaction History
+                                        </a>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

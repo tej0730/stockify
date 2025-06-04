@@ -1,0 +1,40 @@
+{% extends 'core/base.html' %}
+
+{% block title %}Settings - Stockify{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-8">
+        <div class="card shadow-sm">
+            <div class="card-header bg-white">
+                <h5 class="card-title mb-0">Account Settings</h5>
+            </div>
+            <div class="card-body">
+                <div class="list-group">
+                    <a href="#" class="list-group-item list-group-item-action">
+                        <div class="d-flex w-100 justify-content-between">
+                            <h6 class="mb-1">Email Notifications</h6>
+                            <small class="text-primary">Configure</small>
+                        </div>
+                        <p class="mb-1 text-muted">Manage your email notification preferences</p>
+                    </a>
+                    <a href="#" class="list-group-item list-group-item-action">
+                        <div class="d-flex w-100 justify-content-between">
+                            <h6 class="mb-1">Price Alerts</h6>
+                            <small class="text-primary">Configure</small>
+                        </div>
+                        <p class="mb-1 text-muted">Set up alerts for stock price changes</p>
+                    </a>
+                    <a href="#" class="list-group-item list-group-item-action">
+                        <div class="d-flex w-100 justify-content-between">
+                            <h6 class="mb-1">Change Password</h6>
+                            <small class="text-primary">Update</small>
+                        </div>
+                        <p class="mb-1 text-muted">Update your account password</p>
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %} 
