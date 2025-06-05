@@ -649,3 +649,137 @@ def calculate_technical_indicators(symbol, period='1y'):
     except Exception as e:
         logger.error(f"Error calculating technical indicators for {symbol}: {str(e)}")
         return {'error': str(e)} 
+
+def calculate_fundamental_metrics(symbol):
+    """
+    Calculate fundamental analysis metrics for a given stock
+    
+    Args:
+        symbol (str): Stock symbol (e.g., 'TCS.NS')
+        
+    Returns:
+        dict: Contains fundamental metrics and analysis summary
+    """
+    try:
+        # Fetch stock information
+        ticker = yf.Ticker(symbol)
+        info = ticker.info
+        
+        if not info:
+            return {'error': 'No data available for the specified symbol'}
+        
+        # Extract fundamental metrics
+        metrics = {
+            'pe_ratio': info.get('trailingPE', None),
+            'pb_ratio': info.get('priceToBook', None),
+            'eps': info.get('trailingEps', None),
+            'roe': info.get('returnOnEquity', None),
+            'roa': info.get('returnOnAssets', None),
+            'debt_to_equity': info.get('debtToEquity', None),
+            'profit_margin': info.get('profitMargins', None),
+            'dividend_yield': info.get('dividendYield', None),
+            'beta': info.get('beta', None)
+        }
+        
+        # Convert percentage values
+        if metrics['roe']:
+            metrics['roe'] = metrics['roe'] * 100
+        if metrics['roa']:
+            metrics['roa'] = metrics['roa'] * 100
+        if metrics['profit_margin']:
+            metrics['profit_margin'] = metrics['profit_margin'] * 100
+        if metrics['dividend_yield']:
+            metrics['dividend_yield'] = metrics['dividend_yield'] * 100
+        
+        # Generate ratings for each metric
+        ratings = {}
+        
+        # P/E Rating
+        if metrics['pe_ratio']:
+            if metrics['pe_ratio'] < 15:
+                ratings['pe_ratio'] = {'status': 'Strong', 'color': 'success'}
+            elif metrics['pe_ratio'] < 25:
+                ratings['pe_ratio'] = {'status': 'Stable', 'color': 'primary'}
+            else:
+                ratings['pe_ratio'] = {'status': 'High', 'color': 'warning'}
+        
+        # ROE Rating
+        if metrics['roe']:
+            if metrics['roe'] > 20:
+                ratings['roe'] = {'status': 'Strong', 'color': 'success'}
+            elif metrics['roe'] > 10:
+                ratings['roe'] = {'status': 'Stable', 'color': 'primary'}
+            else:
+                ratings['roe'] = {'status': 'Low', 'color': 'warning'}
+        
+        # Debt/Equity Rating
+        if metrics['debt_to_equity']:
+            if metrics['debt_to_equity'] < 0.5:
+                ratings['debt_to_equity'] = {'status': 'Strong', 'color': 'success'}
+            elif metrics['debt_to_equity'] < 1:
+                ratings['debt_to_equity'] = {'status': 'Stable', 'color': 'primary'}
+            else:
+                ratings['debt_to_equity'] = {'status': 'High', 'color': 'warning'}
+        
+        # Profit Margin Rating
+        if metrics['profit_margin']:
+            if metrics['profit_margin'] > 20:
+                ratings['profit_margin'] = {'status': 'Strong', 'color': 'success'}
+            elif metrics['profit_margin'] > 10:
+                ratings['profit_margin'] = {'status': 'Stable', 'color': 'primary'}
+            else:
+                ratings['profit_margin'] = {'status': 'Low', 'color': 'warning'}
+        
+        # Generate summary verdict
+        verdicts = []
+        
+        if metrics['pe_ratio'] and metrics['pe_ratio'] > 25:
+            verdicts.append({
+                'text': 'Possibly Overvalued',
+                'explanation': 'High P/E ratio indicates the stock might be expensive relative to earnings',
+                'color': 'warning'
+            })
+        
+        if (metrics['roe'] and metrics['roe'] > 15 and 
+            metrics['debt_to_equity'] and metrics['debt_to_equity'] < 1):
+            verdicts.append({
+                'text': 'Financially Strong',
+                'explanation': 'Good return on equity with manageable debt levels',
+                'color': 'success'
+            })
+        
+        if metrics['dividend_yield'] and metrics['dividend_yield'] > 2:
+            verdicts.append({
+                'text': 'Good for Dividend Income',
+                'explanation': f'Dividend yield of {metrics["dividend_yield"]:.2f}% is attractive for income investors',
+                'color': 'success'
+            })
+        
+        if not verdicts:
+            verdicts.append({
+                'text': 'Neutral Outlook',
+                'explanation': 'No strong positive or negative signals in the fundamental metrics',
+                'color': 'primary'
+            })
+        
+        # Prepare comparison data for chart
+        chart_data = {
+            'labels': ['ROE', 'Profit Margin', 'Dividend Yield'],
+            'values': [
+                metrics['roe'] if metrics['roe'] else 0,
+                metrics['profit_margin'] if metrics['profit_margin'] else 0,
+                metrics['dividend_yield'] if metrics['dividend_yield'] else 0
+            ]
+        }
+        
+        return {
+            'metrics': metrics,
+            'ratings': ratings,
+            'verdicts': verdicts,
+            'chart_data': chart_data,
+            'error': None
+        }
+        
+    except Exception as e:
+        logger.error(f"Error calculating fundamental metrics for {symbol}: {str(e)}")
+        return {'error': str(e)} 

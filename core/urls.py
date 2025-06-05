@@ -21,5 +21,6 @@ urlpatterns = [
     path('advanced-search/', views.advanced_search_view, name='advanced_search'),
     path('seasonal-analysis/<str:symbol>/', views.seasonal_analysis_view, name='seasonal_analysis'),
     path('technical-analysis/<str:symbol>/', views.technical_analysis_view, name='technical_analysis'),
+    path('fundamental-analysis/<str:symbol>/', views.fundamental_analysis_view, name='fundamental_analysis'),
     path('stock/<str:symbol>/', views.stock_detail_view, name='stock_detail'),
 ]

@@ -12,7 +12,7 @@ import yfinance as yf
 from django.http import JsonResponse
 from .models import VirtualFunds, Portfolio, Transaction, Watchlist
 from django.views.decorators.http import require_http_methods
-from .utils import search_stocks, is_valid_stock, get_example_searches, SECTORS, INDIAN_STOCKS_BY_SECTOR, analyze_seasonal_trends, calculate_technical_indicators
+from .utils import search_stocks, is_valid_stock, get_example_searches, SECTORS, INDIAN_STOCKS_BY_SECTOR, analyze_seasonal_trends, calculate_technical_indicators, calculate_fundamental_metrics
 from django.core.exceptions import ValidationError
 
 # Flatten the stocks dictionary for easy lookup
@@ -633,3 +633,20 @@ def technical_analysis_view(request, symbol):
     }
     
     return render(request, 'core/technical_analysis.html', context)
+
+def fundamental_analysis_view(request, symbol):
+    """View for displaying fundamental analysis of a stock"""
+    # Add .NS suffix if not present for NSE stocks
+    if not symbol.endswith('.NS') and not symbol.endswith('.BO'):
+        symbol = f"{symbol}.NS"
+    
+    # Get fundamental analysis results
+    results = calculate_fundamental_metrics(symbol)
+    
+    context = {
+        'symbol': symbol.replace('.NS', ''),
+        'results': results,
+        'error': results.get('error'),
+    }
+    
+    return render(request, 'core/fundamental_analysis.html', context)

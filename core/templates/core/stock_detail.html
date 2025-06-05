@@ -181,15 +181,27 @@
             </div>
         </div>
         <div class="col-md-4">
-            <div class="card analysis-tool" style="opacity: 0.7;">
+            <div class="card analysis-tool">
                 <div class="card-body text-center">
-                    <div class="tool-icon text-secondary">
+                    <div class="tool-icon text-primary">
                         <i class="bi bi-file-earmark-text"></i>
                     </div>
                     <h5 class="card-title">Fundamental Analysis</h5>
-                    <p class="card-text">Coming soon: Detailed fundamental analysis and ratios.</p>
-                    <button class="btn btn-secondary" disabled>Coming Soon</button>
+                    <p class="card-text">Comprehensive fundamental metrics and financial health indicators.</p>
+                    <a href="{% url 'fundamental_analysis' symbol=stock_info.symbol %}" class="btn btn-primary">
+                        View Analysis
+                    </a>
                 </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card analysis-tool" style="opacity: 0.7;">
+                <div class="tool-icon text-secondary">
+                    <i class="bi bi-file-earmark-text"></i>
+                </div>
+                <h5 class="card-title">Fundamental Analysis</h5>
+                <p class="card-text">Coming soon: Detailed fundamental analysis and ratios.</p>
+                <button class="btn btn-secondary" disabled>Coming Soon</button>
             </div>
         </div>
     </div>
