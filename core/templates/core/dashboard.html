@@ -1,62 +1,381 @@
 {% extends 'core/base.html' %}
 {% load static %}
 
+{% block extra_css %}
+<style>
+    .profit { color: #28a745; }
+    .loss { color: #dc3545; }
+    .card { transition: transform .2s; }
+    .card:hover { transform: scale(1.02); }
+    .small-chart { height: 200px; }
+    .data-status {
+        font-size: 0.8em;
+        padding: 0.25em 0.5em;
+        border-radius: 0.25em;
+        margin-left: 0.5em;
+    }
+    .data-status.offline {
+        background-color: #ffc107;
+        color: #000;
+    }
+    .data-status.unavailable {
+        background-color: #dc3545;
+        color: #fff;
+    }
+</style>
+{% endblock %}
+
 {% block content %}
+<!-- Data Status Alert -->
+{% if has_missing_data or has_offline_data %}
+<div class="alert {% if has_missing_data %}alert-danger{% else %}alert-warning{% endif %} alert-dismissible fade show mb-4" role="alert">
+    {% if has_missing_data %}
+        <i class="bi bi-exclamation-triangle-fill"></i> Some stock data could not be fetched. Portfolio values may be incomplete.
+    {% else %}
+        <i class="bi bi-info-circle-fill"></i> Using cached/offline data for some stocks.
+    {% endif %}
+    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+</div>
+{% endif %}
+
 <!-- Main Content -->
 <div class="container mt-4">
-    <div class="row justify-content-center">
-        <div class="col-md-10">
-            <div class="card shadow-sm">
+    <div class="row">
+        <!-- Portfolio Summary Section -->
+        <div class="col-12 mb-4">
+            <div class="row">
+                <!-- Virtual Funds Card -->
+                <div class="col-md-4 mb-3">
+                    <div class="card h-100 shadow-sm">
+                        <div class="card-body">
+                            <h6 class="card-subtitle mb-2 text-muted">Virtual Funds</h6>
+                            <h4 class="card-title mb-0">₹{{ virtual_funds|floatformat:2 }}</h4>
+                        </div>
+                    </div>
+                </div>
+                <!-- Portfolio Value Card -->
+                <div class="col-md-4 mb-3">
+                    <div class="card h-100 shadow-sm">
+                        <div class="card-body">
+                            <h6 class="card-subtitle mb-2 text-muted">Portfolio Value</h6>
+                            <h4 class="card-title mb-0">
+                                ₹{{ total_portfolio_value|floatformat:2 }}
+                                {% if has_missing_data %}
+                                <small class="text-danger d-block" style="font-size: 0.6em;">
+                                    <i class="bi bi-exclamation-circle"></i> Some values unavailable
+                                </small>
+                                {% endif %}
+                            </h4>
+                        </div>
+                    </div>
+                </div>
+                <!-- Total P&L Card -->
+                <div class="col-md-4 mb-3">
+                    <div class="card h-100 shadow-sm">
+                        <div class="card-body">
+                            <h6 class="card-subtitle mb-2 text-muted">Profit/Loss Status</h6>
+                            {% if all_data_available %}
+                                <!-- Show individual stock P/L -->
+                                <div class="list-group list-group-flush">
+                                    {% for stock in portfolio_data %}
+                                    <div class="d-flex justify-content-between align-items-center mb-2">
+                                        <span>{{ stock.symbol }}</span>
+                                        <span class="{% if stock.pl_amount >= 0 %}profit{% else %}loss{% endif %}">
+                                            ₹{{ stock.pl_amount|floatformat:2 }}
+                                            {% if not stock.is_live %}
+                                            <small class="text-muted">(offline)</small>
+                                            {% endif %}
+                                        </span>
+                                    </div>
+                                    {% endfor %}
+                                </div>
+                            {% else %}
+                                <div class="alert alert-warning mb-0">
+                                    <i class="bi bi-exclamation-circle"></i>
+                                    Total P&L cannot be calculated as live stock data is unavailable at the moment.
+                                </div>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Left Column -->
+        <div class="col-md-8">
+            <!-- Portfolio Chart Section -->
+            <div class="card mb-4 shadow-sm">
                 <div class="card-body">
-                    <h3 class="text-center mb-4">Dashboard</h3>
-                    <div class="row">
-                        <!-- Portfolio Value Card -->
-                        <div class="col-md-4 mb-3">
-                            <div class="card">
-                                <div class="card-body">
-                                    <h5 class="card-title">Portfolio Value</h5>
-                                    <p class="card-text display-6">₹{{ total_portfolio_value|default:'0.00'|floatformat:2 }}</p>
-                                    {% if total_portfolio_value %}
-                                        <a href="{% url 'portfolio' %}" class="btn btn-outline-primary btn-sm">View Portfolio</a>
-                                    {% else %}
-                                        <p class="text-muted">Start investing to see your portfolio grow!</p>
+                    <h5 class="card-title">
+                        Portfolio Overview
+                        {% if show_live_chart %}
+                            <span class="badge bg-success ms-2">
+                                <i class="bi bi-graph-up"></i> Live Allocation Chart (YFinance)
+                            </span>
+                        {% else %}
+                            <span class="badge bg-warning ms-2">
+                                <i class="bi bi-clock-history"></i> Offline Chart (Based on Transaction History)
+                            </span>
+                        {% endif %}
+                    </h5>
+
+                    {% if show_live_chart and portfolio_data %}
+                        <!-- Live Portfolio Allocation Chart -->
+                        <div class="small-chart">
+                            <canvas id="portfolioChart"></canvas>
+                        </div>
+                        <small class="text-muted">Last updated: {{ last_updated|date:"F j, Y H:i" }}</small>
+                    {% elif transaction_chart_data.dates %}
+                        <!-- Transaction History Chart -->
+                        <div class="small-chart">
+                            <canvas id="transactionChart"></canvas>
+                        </div>
+                        <small class="text-muted">Showing transaction history for the last 7 days</small>
+                    {% else %}
+                        <div class="text-center py-4">
+                            <p class="text-muted">No portfolio data available</p>
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- Recent Transactions -->
+            <div class="card mb-4 shadow-sm">
+                <div class="card-body">
+                    <h5 class="card-title">Recent Transactions</h5>
+                    {% if recent_transactions %}
+                        <div class="table-responsive">
+                            <table class="table table-hover">
+                                <thead>
+                                    <tr>
+                                        <th>Symbol</th>
+                                        <th>Type</th>
+                                        <th>Quantity</th>
+                                        <th>Price</th>
+                                        <th>Total</th>
+                                        <th>Date</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for transaction in recent_transactions %}
+                                    <tr>
+                                        <td>{{ transaction.stock_symbol }}</td>
+                                        <td>
+                                            <span class="badge {% if transaction.transaction_type == 'BUY' %}bg-success{% else %}bg-danger{% endif %}">
+                                                {{ transaction.transaction_type }}
+                                            </span>
+                                        </td>
+                                        <td>{{ transaction.quantity }}</td>
+                                        <td>₹{{ transaction.price|floatformat:2 }}</td>
+                                        <td>₹{{ transaction.total_amount|floatformat:2 }}</td>
+                                        <td>{{ transaction.transaction_date|date:"M d, H:i" }}</td>
+                                    </tr>
+                                    {% empty %}
+                                    <tr>
+                                        <td colspan="6" class="text-center">No recent transactions</td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    {% else %}
+                        <p class="text-muted">No recent transactions</p>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <!-- Right Column -->
+        <div class="col-md-4">
+            <!-- Top Performing Stocks -->
+            <div class="card mb-4 shadow-sm">
+                <div class="card-body">
+                    <h5 class="card-title">Top Performing Stocks</h5>
+                    {% if top_performers %}
+                        <div class="list-group list-group-flush">
+                            {% for stock in top_performers %}
+                            <div class="list-group-item">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <div>
+                                        <h6 class="mb-0">
+                                            {{ stock.symbol }}
+                                            {% if not stock.is_live %}
+                                            <span class="data-status offline">
+                                                <i class="bi bi-wifi-off"></i> Offline
+                                            </span>
+                                            {% endif %}
+                                        </h6>
+                                        <small class="text-muted">₹{{ stock.current_price|floatformat:2 }}</small>
+                                    </div>
+                                    <span class="badge bg-success">+{{ stock.pl_percentage|floatformat:1 }}%</span>
+                                </div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    {% else %}
+                        <div class="text-center py-3">
+                            <i class="bi bi-exclamation-circle text-warning display-4"></i>
+                            <p class="text-muted mt-2">Unable to determine top performers - stock data unavailable</p>
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- Watchlist Preview -->
+            <div class="card mb-4 shadow-sm">
+                <div class="card-body">
+                    <h5 class="card-title">Watchlist Preview</h5>
+                    {% if watchlist_items %}
+                        <div class="list-group list-group-flush">
+                            {% for stock in watchlist_items %}
+                            <div class="list-group-item">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <div>
+                                        <h6 class="mb-0">
+                                            {{ stock.symbol }}
+                                            {% if not stock.is_live %}
+                                            <span class="data-status offline">
+                                                <i class="bi bi-wifi-off"></i> Offline
+                                            </span>
+                                            {% endif %}
+                                        </h6>
+                                        <small class="text-muted">₹{{ stock.price|floatformat:2 }}</small>
+                                    </div>
+                                    {% if stock.change is not None %}
+                                    <span class="badge {% if stock.change >= 0 %}bg-success{% else %}bg-danger{% endif %}">
+                                        {{ stock.change|floatformat:1 }}%
+                                    </span>
                                     {% endif %}
                                 </div>
                             </div>
+                            {% endfor %}
                         </div>
-                        <!-- Virtual Funds Card -->
-                        <div class="col-md-4 mb-3">
-                            <div class="card">
-                                <div class="card-body">
-                                    <h5 class="card-title">Virtual Funds</h5>
-                                    <p class="card-text display-6">₹{{ request.user.virtual_funds.balance|default:'0.00'|floatformat:2 }}</p>
-                                    <a href="{% url 'portfolio' %}" class="btn btn-outline-success btn-sm">Manage Funds</a>
-                                </div>
-                            </div>
+                    {% elif watchlist_data_unavailable %}
+                        <div class="text-center py-3">
+                            <i class="bi bi-wifi-off text-warning display-4"></i>
+                            <p class="text-muted mt-2">Watchlist data is currently unavailable due to connection issues or API limits</p>
                         </div>
-                        <!-- Quick Actions Card -->
-                        <div class="col-md-4 mb-3">
-                            <div class="card">
-                                <div class="card-body">
-                                    <h5 class="card-title">Quick Actions</h5>
-                                    <div class="d-grid gap-2">
-                                        <a href="{% url 'explore_stocks' %}" class="btn btn-primary">
-                                            <i class="bi bi-search"></i> Explore Stocks
-                                        </a>
-                                        <a href="{% url 'watchlist' %}" class="btn btn-outline-primary">
-                                            <i class="bi bi-bookmark"></i> View Watchlist
-                                        </a>
-                                        <a href="{% url 'transaction_history' %}" class="btn btn-outline-primary">
-                                            <i class="bi bi-clock-history"></i> Transaction History
-                                        </a>
-                                    </div>
-                                </div>
-                            </div>
+                    {% else %}
+                        <p class="text-muted">No stocks in watchlist</p>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- Smart Investment Suggestions -->
+            <div class="card mb-4 shadow-sm">
+                <div class="card-body">
+                    <h5 class="card-title">Smart Suggestions</h5>
+                    <div class="list-group list-group-flush">
+                        {% for suggestion in suggestions %}
+                        <div class="list-group-item">
+                            <i class="bi bi-lightbulb text-warning"></i>
+                            {{ suggestion }}
                         </div>
+                        {% empty %}
+                        <p class="text-muted">No suggestions available</p>
+                        {% endfor %}
                     </div>
                 </div>
             </div>
         </div>
     </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    {% if show_live_chart and portfolio_data %}
+        // Portfolio Allocation Chart
+        const portfolioCtx = document.getElementById('portfolioChart').getContext('2d');
+        const portfolioLabels = [{% for item in portfolio_data %}'{{ item.symbol }}'{% if not forloop.last %}, {% endif %}{% endfor %}];
+        const portfolioValues = [{% for item in portfolio_data %}{{ item.value }}{% if not forloop.last %}, {% endif %}{% endfor %}];
+        
+        new Chart(portfolioCtx, {
+            type: 'pie',
+            data: {
+                labels: portfolioLabels,
+                datasets: [{
+                    data: portfolioValues,
+                    backgroundColor: [
+                        '#FF6384',
+                        '#36A2EB',
+                        '#FFCE56',
+                        '#4BC0C0',
+                        '#9966FF',
+                        '#FF9F40',
+                        '#7CBA3B',
+                        '#B276B2'
+                    ]
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        position: 'right'
+                    }
+                }
+            }
+        });
+    {% elif transaction_chart_data.dates %}
+        // Transaction History Chart
+        const transactionCtx = document.getElementById('transactionChart').getContext('2d');
+        const transactionDates = {{ transaction_chart_data.dates|safe }};
+        const buyData = {{ transaction_chart_data.buy_counts|safe }};
+        const sellData = {{ transaction_chart_data.sell_counts|safe }};
+        
+        new Chart(transactionCtx, {
+            type: 'bar',
+            data: {
+                labels: transactionDates,
+                datasets: [{
+                    label: 'Buy Transactions',
+                    data: buyData,
+                    backgroundColor: '#28a745',
+                    borderColor: '#28a745',
+                    borderWidth: 1
+                }, {
+                    label: 'Sell Transactions',
+                    data: sellData,
+                    backgroundColor: '#dc3545',
+                    borderColor: '#dc3545',
+                    borderWidth: 1
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    x: {
+                        stacked: true,
+                        title: {
+                            display: true,
+                            text: 'Date'
+                        }
+                    },
+                    y: {
+                        stacked: true,
+                        beginAtZero: true,
+                        title: {
+                            display: true,
+                            text: 'Number of Transactions'
+                        },
+                        ticks: {
+                            stepSize: 1
+                        }
+                    }
+                },
+                plugins: {
+                    legend: {
+                        position: 'top'
+                    }
+                }
+            }
+        });
+    {% endif %}
+});
+</script>
 {% endblock %}

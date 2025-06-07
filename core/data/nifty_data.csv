@@ -1,0 +1,5 @@
+symbol,name,sector,current_price,day_high,day_low,volume,market_cap,pe_ratio,eps,dividend_yield
+RELIANCE,Reliance Industries Ltd,ENERGY,2500.00,2550.00,2480.00,5000000,1500000000000,25.5,98.04,0.5
+TCS,Tata Consultancy Services Ltd,IT,3500.00,3550.00,3480.00,2000000,1200000000000,30.2,115.89,1.2
+INFY,Infosys Ltd,IT,1450.00,1460.00,1440.00,3000000,600000000000,24.5,59.18,2.1
+# Add more Nifty 50 stocks...

@@ -9,11 +9,20 @@ from django.views.decorators.http import require_POST
 from django.db import transaction
 from decimal import Decimal
 import yfinance as yf
-from django.http import JsonResponse
-from .models import VirtualFunds, Portfolio, Transaction, Watchlist
+from django.http import JsonResponse, HttpResponse
+from django.utils import timezone
+from .models import VirtualFunds, Portfolio, Transaction, Watchlist, FallbackStockData
 from django.views.decorators.http import require_http_methods
-from .utils import search_stocks, is_valid_stock, get_example_searches, SECTORS, INDIAN_STOCKS_BY_SECTOR, analyze_seasonal_trends, calculate_technical_indicators, calculate_fundamental_metrics
+from .utils import search_stocks, is_valid_stock, get_example_searches, SECTORS, INDIAN_STOCKS_BY_SECTOR, analyze_seasonal_trends, calculate_technical_indicators, calculate_fundamental_metrics, get_stock_data_with_fallback
 from django.core.exceptions import ValidationError
+from django.utils import timezone
+from openpyxl import Workbook
+from django.template.loader import render_to_string
+import pdfkit
+from django.conf import settings
+import os
+from django.db.models import Count
+from django.db.models.functions import TruncDate
 
 # Flatten the stocks dictionary for easy lookup
 INDIAN_STOCKS = {
@@ -91,7 +100,176 @@ def logout_view(request):
 
 @login_required
 def dashboard_view(request):
-    return render(request, 'core/dashboard.html')
+    # Get user's portfolio
+    portfolio_items = Portfolio.objects.filter(user=request.user)
+    total_portfolio_value = Decimal('0.00')
+    portfolio_data = []
+    top_performers = []
+    has_offline_data = False  # Flag to track if we're using any offline data
+    has_missing_data = False  # Flag to track if any data is completely unavailable
+    stocks_with_data = 0  # Counter for stocks with any kind of price data
+    total_stocks = len(portfolio_items)  # Total number of stocks in portfolio
+    
+    # Calculate portfolio value and prepare data for chart
+    for item in portfolio_items:
+        try:
+            # Get stock data with fallback
+            data, is_live = get_stock_data_with_fallback(item.stock_symbol)
+            
+            if data:
+                stocks_with_data += 1
+                current_price = data['current_price']
+                current_value = item.quantity * current_price
+                total_portfolio_value += current_value
+                
+                # Calculate profit/loss
+                pl_amount = current_value - item.total_invested
+                pl_percentage = (pl_amount / item.total_invested * 100) if item.total_invested > 0 else 0
+                
+                portfolio_data.append({
+                    'symbol': item.stock_symbol,
+                    'value': float(current_value),
+                    'pl_percentage': float(pl_percentage),
+                    'pl_amount': float(pl_amount),
+                    'is_live': is_live
+                })
+                
+                # Add to top performers list
+                top_performers.append({
+                    'symbol': item.stock_symbol,
+                    'pl_percentage': float(pl_percentage),
+                    'pl_amount': float(pl_amount),
+                    'current_value': float(current_value),
+                    'current_price': float(current_price),
+                    'is_live': is_live
+                })
+                
+                if not is_live:
+                    has_offline_data = True
+            else:
+                has_missing_data = True
+                
+        except Exception:
+            has_missing_data = True
+            continue
+
+    # Sort and get top 3 performers (only if we have data)
+    if top_performers:
+        top_performers = sorted(top_performers, key=lambda x: x['pl_percentage'], reverse=True)[:3]
+
+    # Get virtual funds
+    virtual_funds = request.user.virtual_funds.balance
+
+    # Calculate total assets
+    total_assets = virtual_funds + total_portfolio_value
+
+    # Prepare transaction history chart data (for fallback)
+    # Get transactions from the last 7 days
+    seven_days_ago = timezone.now() - timezone.timedelta(days=7)
+    transaction_history = (
+        Transaction.objects.filter(
+            user=request.user,
+            transaction_date__gte=seven_days_ago
+        )
+        .annotate(date=TruncDate('transaction_date'))
+        .values('date', 'transaction_type')
+        .annotate(count=Count('id'))
+        .order_by('date', 'transaction_type')
+    )
+
+    transaction_chart_data = {
+        'dates': [],
+        'buy_counts': [],
+        'sell_counts': []
+    }
+
+    # Process transaction data for the chart
+    current_date = seven_days_ago.date()
+    end_date = timezone.now().date()
+    
+    while current_date <= end_date:
+        transaction_chart_data['dates'].append(current_date.strftime('%Y-%m-%d'))
+        
+        # Get counts for this date
+        buy_count = 0
+        sell_count = 0
+        for t in transaction_history:
+            if t['date'] == current_date:
+                if t['transaction_type'] == 'BUY':
+                    buy_count = t['count']
+                else:
+                    sell_count = t['count']
+        
+        transaction_chart_data['buy_counts'].append(buy_count)
+        transaction_chart_data['sell_counts'].append(sell_count)
+        current_date += timezone.timedelta(days=1)
+
+    # Get recent transactions (last 5)
+    recent_transactions = Transaction.objects.filter(user=request.user).order_by('-transaction_date')[:5]
+
+    # Determine which chart to show
+    show_live_chart = stocks_with_data > 0 and not has_missing_data
+
+    # Get watchlist preview with fallback data
+    watchlist_items = []
+    watchlist_data_unavailable = False
+    
+    for item in Watchlist.objects.filter(user=request.user)[:3]:
+        try:
+            data, is_live = get_stock_data_with_fallback(item.stock_symbol)
+            if data:
+                watchlist_items.append({
+                    'symbol': item.stock_symbol,
+                    'price': float(data['current_price']),
+                    'change': float(data['change_percent']) if is_live else None,
+                    'is_live': is_live
+                })
+            else:
+                watchlist_data_unavailable = True
+        except Exception:
+            watchlist_data_unavailable = True
+            continue
+
+    # Generate investment suggestions
+    suggestions = []
+    if top_performers:
+        for performer in top_performers:
+            if performer['pl_percentage'] >= 10:
+                suggestions.append(f"Consider booking profits in {performer['symbol']} as it's up {performer['pl_percentage']:.1f}%")
+
+    # Get market news
+    try:
+        default_news = [
+            {"headline": "Markets end higher led by IT, bank stocks", "source": "Default", "date": "Today"},
+            {"headline": "Sensex, Nifty close at record highs", "source": "Default", "date": "Today"},
+            {"headline": "FIIs remain net buyers in Indian markets", "source": "Default", "date": "Today"}
+        ]
+        market_news = default_news
+    except Exception:
+        market_news = default_news
+
+    context = {
+        'virtual_funds': virtual_funds,
+        'total_portfolio_value': total_portfolio_value,
+        'total_assets': total_assets,
+        'portfolio_data': portfolio_data,
+        'top_performers': top_performers,
+        'recent_transactions': recent_transactions,
+        'watchlist_items': watchlist_items,
+        'suggestions': suggestions[:2],  # Limit to 2 suggestions
+        'market_news': market_news[:5],  # Limit to 5 news items
+        'last_updated': timezone.now(),
+        'has_offline_data': has_offline_data,
+        'has_missing_data': has_missing_data,
+        'watchlist_data_unavailable': watchlist_data_unavailable,
+        'stocks_with_data': stocks_with_data,
+        'total_stocks': total_stocks,
+        'all_data_available': stocks_with_data == total_stocks,
+        'show_live_chart': show_live_chart,
+        'transaction_chart_data': transaction_chart_data
+    }
+
+    return render(request, 'core/dashboard.html', context)
 
 
 @login_required
@@ -101,94 +279,59 @@ def explore_stocks_view(request):
     
     context = {
         'stocks': [],
-        'suggestions_by_sector': INDIAN_STOCKS_BY_SECTOR,  # Pass the grouped suggestions
-        'user_watchlist': user_watchlist_symbols  # Add user's watchlist to context
+        'suggestions_by_sector': INDIAN_STOCKS_BY_SECTOR,
+        'user_watchlist': user_watchlist_symbols
     }
     
     if request.method == 'POST':
         search_term = request.POST.get('symbol', '').strip()
         search_term_lower = search_term.lower()
         
-        # Find matching stocks
-        matching_symbols = set()
-        
-        # 1. Direct symbol matches
-        matching_symbols.update(
-            symbol for symbol in INDIAN_STOCKS.keys() 
-            if search_term_lower in symbol.lower()
-        )
-        
-        # 2. Company name matches
-        matching_symbols.update(
-            symbol for symbol, name in INDIAN_STOCKS.items() 
-            if search_term_lower in name.lower()
-        )
-        
-        # 3. Group company matches
-        for group, symbols in COMPANY_GROUPS.items():
-            if search_term_lower in group:
-                matching_symbols.update(symbols)
-        
-        # If no matches found but search term exists
-        if not matching_symbols and search_term:
-            try:
-                # Try with .NS suffix
-                stock = yf.Ticker(f"{search_term.upper()}.NS")
-                info = stock.info
-                if info and 'symbol' in info:
-                    matching_symbols.add(search_term.upper())
-            except Exception:
-                pass
+        # Find matching symbols
+        matching_symbols = []
+        for sector_stocks in INDIAN_STOCKS_BY_SECTOR.values():
+            for symbol, name in sector_stocks.items():
+                if (search_term_lower in symbol.lower() or 
+                    search_term_lower in name.lower()):
+                    matching_symbols.append(symbol)
         
         # Fetch data for matching symbols
-        for symbol in list(matching_symbols)[:5]:  # Limit to 5 stocks for performance
-            try:
-                stock = yf.Ticker(f"{symbol}.NS")
-                info = stock.info
-                
-                if not info:
-                    continue
-                
+        for symbol in list(matching_symbols)[:5]:
+            data, is_live = get_stock_data_with_fallback(symbol)
+            if data:
                 stock_data = {
-                    'symbol': symbol,
-                    'name': INDIAN_STOCKS.get(symbol, info.get('longName', 'N/A')),
-                    'price': info.get('currentPrice', info.get('regularMarketPrice', 'N/A')),
-                    'change': info.get('regularMarketChangePercent', 'N/A'),
-                    'volume': info.get('volume', 'N/A'),
-                    'market_cap': info.get('marketCap', 'N/A'),
-                    'pe_ratio': info.get('trailingPE', 'N/A'),
-                    'day_high': info.get('dayHigh', 'N/A'),
-                    'day_low': info.get('dayLow', 'N/A')
+                    'symbol': data['symbol'],
+                    'name': data['name'],
+                    'price': data['current_price'],
+                    'change': data['change_percent'],
+                    'volume': data['volume'],
+                    'market_cap': data['market_cap'],
+                    'pe_ratio': data['pe_ratio'],
+                    'day_high': data['day_high'],
+                    'day_low': data['day_low'],
+                    'live': is_live
                 }
-                
                 context['stocks'].append(stock_data)
-                
-            except Exception:
-                continue
-        
-        if not context['stocks']:
-            messages.warning(request, f"No stocks found matching '{search_term}'. Try another search term.")
     
     # Add default stocks if no search has been made
     if not context['stocks']:
         default_symbols = ['RELIANCE', 'TCS', 'HDFCBANK', 'INFY', 'HINDUNILVR']
         for symbol in default_symbols:
-            try:
-                stock = yf.Ticker(f"{symbol}.NS")
-                info = stock.info
-                if info:
-                    stock_data = {
-                        'symbol': symbol,
-                        'name': INDIAN_STOCKS.get(symbol, info.get('longName', 'N/A')),
-                        'price': info.get('currentPrice', info.get('regularMarketPrice', 'N/A')),
-                        'change': info.get('regularMarketChangePercent', 'N/A'),
-                        'volume': info.get('volume', 'N/A'),
-                        'market_cap': info.get('marketCap', 'N/A'),
-                        'pe_ratio': info.get('trailingPE', 'N/A')
-                    }
-                    context['stocks'].append(stock_data)
-            except Exception:
-                continue
+            data, is_live = get_stock_data_with_fallback(symbol)
+            if data:
+                stock_data = {
+                    'symbol': data['symbol'],
+                    'name': data['name'],
+                    'price': data['current_price'],
+                    'change': data['change_percent'],
+                    'volume': data['volume'],
+                    'market_cap': data['market_cap'],
+                    'pe_ratio': data['pe_ratio'],
+                    'day_high': data['day_high'],
+                    'day_low': data['day_low'],
+                    'live': is_live
+                }
+                context['stocks'].append(stock_data)
     
     return render(request, 'core/explore_stocks.html', context)
 
@@ -258,42 +401,74 @@ def portfolio_view(request):
     total_profit_loss = Decimal('0.0')
     
     for item in portfolio_items:
+        # Initialize with basic portfolio data that we always have
+        stock_data = {
+            'symbol': item.stock_symbol,
+            'quantity': item.quantity,
+            'avg_price': item.average_buy_price,
+            'total_invested': item.total_invested,
+            'has_price_data': False,  # Flag to indicate if we have any price data
+            'data_status': 'unavailable'  # Status: 'live', 'offline', or 'unavailable'
+        }
+        
         try:
-            stock = yf.Ticker(f"{item.stock_symbol}.NS")
-            info = stock.info
-            current_price = Decimal(str(info.get('currentPrice', info.get('regularMarketPrice', 0))))
+            # Try to get stock data with fallback
+            data, is_live = get_stock_data_with_fallback(item.stock_symbol)
             
-            # Convert float values to Decimal for calculations
-            total_invested_per_stock = Decimal(str(item.total_invested))
-            quantity = Decimal(str(item.quantity))
-            avg_price = Decimal(str(item.average_buy_price))
-            
-            current_value = current_price * quantity
-            profit_loss = current_value - total_invested_per_stock
-            profit_loss_percentage = (profit_loss / total_invested_per_stock * 100) if total_invested_per_stock else Decimal('0.0')
-            
-            portfolio_data.append({
-                'symbol': item.stock_symbol,
-                'quantity': quantity,
-                'avg_price': avg_price,
-                'total_invested': total_invested_per_stock,
-                'current_price': current_price,
-                'current_value': current_value,
-                'profit_loss': profit_loss,
-                'profit_loss_percentage': profit_loss_percentage
-            })
-            
-            # Update totals
-            total_portfolio_value += current_value
-            total_invested += total_invested_per_stock
-            total_profit_loss += profit_loss
-            
+            if data:
+                # We have either live or fallback data
+                current_price = data['current_price']
+                current_value = item.quantity * current_price
+                profit_loss = current_value - item.total_invested
+                profit_loss_percentage = (profit_loss / item.total_invested * 100) if item.total_invested else Decimal('0.0')
+                
+                stock_data.update({
+                    'current_price': current_price,
+                    'current_value': current_value,
+                    'profit_loss': profit_loss,
+                    'profit_loss_percentage': profit_loss_percentage,
+                    'has_price_data': True,
+                    'data_status': 'live' if is_live else 'offline'
+                })
+                
+                # Update totals only if we have price data
+                total_portfolio_value += current_value
+                total_invested += item.total_invested
+                total_profit_loss += profit_loss
+            else:
+                # Neither live nor fallback data available
+                stock_data.update({
+                    'current_price': None,
+                    'current_value': None,
+                    'profit_loss': None,
+                    'profit_loss_percentage': None,
+                    'has_price_data': False,
+                    'data_status': 'unavailable'
+                })
+                # Still add total_invested to the total
+                total_invested += item.total_invested
+                
         except Exception as e:
+            # In case of any error, keep the stock in the list but mark data as unavailable
+            stock_data.update({
+                'current_price': None,
+                'current_value': None,
+                'profit_loss': None,
+                'profit_loss_percentage': None,
+                'has_price_data': False,
+                'data_status': 'unavailable'
+            })
+            # Still add total_invested to the total
+            total_invested += item.total_invested
             messages.error(request, f"Error fetching data for {item.stock_symbol}: {str(e)}")
-            continue
+        
+        portfolio_data.append(stock_data)
     
-    # Calculate overall profit/loss percentage
-    overall_profit_loss_percentage = (total_profit_loss / total_invested * 100) if total_invested else Decimal('0.0')
+    # Calculate overall profit/loss percentage only if we have some portfolio value
+    if total_portfolio_value > 0 and total_invested > 0:
+        overall_profit_loss_percentage = (total_profit_loss / total_invested * 100)
+    else:
+        overall_profit_loss_percentage = Decimal('0.0')
     
     context = {
         'portfolio': portfolio_data,
@@ -650,3 +825,176 @@ def fundamental_analysis_view(request, symbol):
     }
     
     return render(request, 'core/fundamental_analysis.html', context)
+
+@login_required
+def export_portfolio_excel(request):
+    # Create a new workbook and select the active sheet
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Portfolio"
+
+    # Add headers
+    headers = ['Stock Symbol', 'Quantity', 'Avg Buy Price', 'Total Invested', 
+              'Current Price', 'Current Value', 'Profit/Loss', 'P/L %', 'Data Status']
+    ws.append(headers)
+
+    # Get user's portfolio
+    portfolio_items = Portfolio.objects.filter(user=request.user)
+    
+    # Add data rows
+    for item in portfolio_items:
+        # Initialize with basic portfolio data
+        row_data = [
+            item.stock_symbol,
+            item.quantity,
+            float(item.average_buy_price),
+            float(item.total_invested)
+        ]
+        
+        try:
+            # Get stock data with fallback
+            data, is_live = get_stock_data_with_fallback(item.stock_symbol)
+            
+            if data:
+                # We have either live or fallback data
+                current_price = data['current_price']
+                current_value = item.quantity * current_price
+                profit_loss = current_value - item.total_invested
+                pl_percentage = (profit_loss / item.total_invested * 100) if item.total_invested > 0 else Decimal('0.0')
+                
+                row_data.extend([
+                    float(current_price),
+                    float(current_value),
+                    float(profit_loss),
+                    float(pl_percentage),
+                    'Live' if is_live else 'Offline'
+                ])
+            else:
+                # No price data available
+                row_data.extend([
+                    'N/A',
+                    'N/A',
+                    'N/A',
+                    'N/A',
+                    'Data Unavailable'
+                ])
+            
+        except Exception as e:
+            # Handle errors by showing N/A for price-dependent fields
+            row_data.extend([
+                'N/A',
+                'N/A',
+                'N/A',
+                'N/A',
+                'Data Unavailable'
+            ])
+        
+        ws.append(row_data)
+
+    # Set column widths
+    for col in ws.columns:
+        max_length = 0
+        column = col[0].column_letter
+        for cell in col:
+            try:
+                if len(str(cell.value)) > max_length:
+                    max_length = len(str(cell.value))
+            except:
+                pass
+        adjusted_width = (max_length + 2)
+        ws.column_dimensions[column].width = adjusted_width
+
+    # Create the HttpResponse with Excel content type
+    response = HttpResponse(
+        content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    )
+    response['Content-Disposition'] = 'attachment; filename=portfolio.xlsx'
+
+    # Save the workbook to the response
+    wb.save(response)
+    return response
+
+@login_required
+def export_portfolio_pdf(request):
+    # Get user's portfolio
+    portfolio_items = Portfolio.objects.filter(user=request.user)
+    portfolio_data = []
+    total_portfolio_value = Decimal('0.0')
+    total_invested = Decimal('0.0')
+    
+    for item in portfolio_items:
+        try:
+            # Get stock data with fallback
+            data, is_live = get_stock_data_with_fallback(item.stock_symbol)
+            if not data:
+                continue
+                
+            current_price = data['current_price']
+            
+            # Calculate values
+            current_value = item.quantity * current_price
+            profit_loss = current_value - item.total_invested
+            pl_percentage = (profit_loss / item.total_invested * 100) if item.total_invested > 0 else Decimal('0.0')
+            
+            portfolio_data.append({
+                'symbol': item.stock_symbol,
+                'quantity': item.quantity,
+                'avg_price': item.average_buy_price,
+                'total_invested': item.total_invested,
+                'current_price': current_price,
+                'current_value': current_value,
+                'profit_loss': profit_loss,
+                'profit_loss_percentage': pl_percentage,
+                'is_live': is_live  # Add flag to indicate if data is live
+            })
+            
+            total_portfolio_value += current_value
+            total_invested += item.total_invested
+            
+        except Exception as e:
+            continue
+    
+    # Calculate overall profit/loss
+    total_profit_loss = total_portfolio_value - total_invested
+    overall_profit_loss_percentage = (total_profit_loss / total_invested * 100) if total_invested > 0 else Decimal('0.0')
+    
+    # Prepare context for the template
+    context = {
+        'portfolio': portfolio_data,
+        'total_portfolio_value': total_portfolio_value,
+        'total_invested': total_invested,
+        'total_profit_loss': total_profit_loss,
+        'overall_profit_loss_percentage': overall_profit_loss_percentage,
+        'generated_date': timezone.now().strftime('%B %d, %Y %H:%M %Z')
+    }
+    
+    # Render the template to string
+    html_string = render_to_string('core/portfolio_pdf.html', context)
+    
+    # Define path to wkhtmltopdf executable
+    config = pdfkit.configuration(wkhtmltopdf='C:\\Program Files\\wkhtmltopdf\\bin\\wkhtmltopdf.exe')
+    
+    # PDF options for better formatting
+    options = {
+        'page-size': 'A4',
+        'margin-top': '0.75in',
+        'margin-right': '0.75in',
+        'margin-bottom': '0.75in',
+        'margin-left': '0.75in',
+        'encoding': "UTF-8",
+        'no-outline': None
+    }
+    
+    try:
+        # Create the PDF
+        pdf = pdfkit.from_string(html_string, False, options=options, configuration=config)
+        
+        # Create the HTTP response
+        response = HttpResponse(content_type='application/pdf')
+        response['Content-Disposition'] = 'attachment; filename="portfolio.pdf"'
+        response.write(pdf)
+        return response
+        
+    except Exception as e:
+        messages.error(request, "Error generating PDF. Please try again later.")
+        return redirect('portfolio')

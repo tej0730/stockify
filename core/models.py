@@ -207,3 +207,17 @@ class PriceAlert(models.Model):
 
     def __str__(self):
         return f"Alert: {self.user.username} wants {self.stock_symbol} at ₹{self.target_price}"
+
+
+class FallbackStockData(models.Model):
+    symbol = models.CharField(max_length=20, unique=True)
+    name = models.CharField(max_length=100, blank=True, null=True)
+    last_price = models.DecimalField(max_digits=10, decimal_places=2)
+    day_high = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    day_low = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    market_cap = models.BigIntegerField(null=True, blank=True)
+    pe_ratio = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    last_updated = models.DateField(auto_now=True)
+
+    def __str__(self):
+        return f"{self.symbol} (offline)"

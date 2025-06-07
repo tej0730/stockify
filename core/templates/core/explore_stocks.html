@@ -116,7 +116,13 @@
                   {{ stock.symbol }} - {{ stock.name }}
                 </a>
               </h5>
-              <span class="badge bg-primary">Live</span>
+              {% if stock.live %}
+                <span class="badge bg-primary">Live</span>
+              {% else %}
+                <span class="badge bg-danger">
+                  <i class="bi bi-wifi-off"></i> Offline Data
+                </span>
+              {% endif %}
             </div>
             <h6 class="text-muted mb-3">{{ stock.name }}</h6>
             <div class="d-flex justify-content-between align-items-center mb-3">

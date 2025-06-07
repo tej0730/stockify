@@ -1,0 +1,5 @@
+symbol,name,current_price,volume,market_cap,pe_ratio,day_high,day_low,sector
+RELIANCE,Reliance Industries,2450.10,1234567,1630000000000,25.6,2500.0,2400.0,ENERGY
+TCS,Tata Consultancy Services,3450.25,876543,1250000000000,29.1,3500.0,3400.0,IT
+HDFCBANK,HDFC Bank Limited,1550.75,654321,950000000000,22.3,1580.0,1520.0,BANKING
+# Add more Nifty 50 stocks...

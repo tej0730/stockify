@@ -1,6 +1,8 @@
 from django.contrib import admin
 from .models import UserProfile, Stock, Watchlist, Portfolio, Transaction, VirtualFunds, PriceAlert
 from decimal import Decimal
+from .models import FallbackStockData  # Make sure this import is at the top
+
 
 @admin.register(UserProfile)
 class UserProfileAdmin(admin.ModelAdmin):
@@ -50,3 +52,9 @@ class VirtualFundsAdmin(admin.ModelAdmin):
         if obj.balance:
             obj.balance = Decimal(str(obj.balance)).quantize(Decimal('0.01'))
         super().save_model(request, obj, form, change)
+@admin.register(FallbackStockData)
+class FallbackStockDataAdmin(admin.ModelAdmin):
+    list_display = ('symbol', 'name', 'last_price', 'day_high', 'day_low', 'market_cap', 'pe_ratio', 'last_updated')
+    search_fields = ('symbol', 'name')
+    list_filter = ('last_updated',)
+    readonly_fields = ('last_updated',)

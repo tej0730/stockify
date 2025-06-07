@@ -12,6 +12,7 @@ import matplotlib.pyplot as plt
 import seaborn as sns
 import io
 import base64
+from .models import FallbackStockData
 
 logger = logging.getLogger(__name__)
 
@@ -175,63 +176,79 @@ def calculate_financial_ratios(stock_info):
     except Exception:
         return {}
 
-def fetch_stock_info(symbol):
-    """Enhanced helper function to fetch comprehensive stock info"""
+def get_stock_data_with_fallback(symbol):
+    """
+    Get stock data with automatic fallback to stored data.
+    Returns tuple (data, is_live)
+    """
+    # Remove any exchange suffix
+    clean_symbol = symbol.replace('.NS', '').replace('.BO', '')
+    
     try:
-        # Try NSE first
-        stock_info = get_cached_stock_info(f"{symbol}.NS")
-        if not stock_info:
-            # Try BSE if NSE fails
-            stock_info = get_cached_stock_info(f"{symbol}.BO")
+        # Try yfinance first
+        ticker = yf.Ticker(f"{clean_symbol}.NS")
+        info = ticker.info
         
-        if stock_info:
-            exchange = "NSE" if symbol.endswith(".NS") else "BSE"
-            name = stock_info.get('longName', '')
-            sector = stock_info.get('sector', get_sector_from_name(name))
-            
-            # Calculate additional metrics
-            ratios = calculate_financial_ratios(stock_info)
-            current_price = Decimal(str(stock_info.get('regularMarketPrice', 0)))
-            prev_close = Decimal(str(stock_info.get('previousClose', 0)))
-            price_change = current_price - prev_close
-            
+        if info and 'regularMarketPrice' in info:
             return {
-                'symbol': symbol.replace('.NS', '').replace('.BO', ''),
-                'name': name,
-                'price': float(current_price),
-                'currency': stock_info.get('currency', 'INR'),
-                'market_cap': stock_info.get('marketCap', 0),
-                'market_cap_fmt': format_market_cap(stock_info.get('marketCap', 0)),
-                'sector': sector,
-                'industry': stock_info.get('industry', ''),
-                'exchange': exchange,
-                
-                # Price information
-                'day_high': stock_info.get('dayHigh', 0),
-                'day_low': stock_info.get('dayLow', 0),
-                'fifty_two_week_high': stock_info.get('fiftyTwoWeekHigh', 0),
-                'fifty_two_week_low': stock_info.get('fiftyTwoWeekLow', 0),
-                'price_change': float(price_change),
-                'price_change_percent': float(price_change / prev_close * 100) if prev_close else 0,
-                
-                # Volume information
-                'volume': stock_info.get('volume', 0),
-                'volume_fmt': format_large_number(stock_info.get('volume', 0)),
-                'avg_volume': stock_info.get('averageVolume', 0),
-                'avg_volume_fmt': format_large_number(stock_info.get('averageVolume', 0)),
-                
-                # Financial ratios
-                **ratios,
-                
-                # Additional information
-                'beta': stock_info.get('beta', 0),
-                'shares_outstanding': stock_info.get('sharesOutstanding', 0),
-                'shares_outstanding_fmt': format_large_number(stock_info.get('sharesOutstanding', 0)),
-                'description': stock_info.get('longBusinessSummary', ''),
-            }
+                'symbol': clean_symbol,
+                'name': info.get('longName', clean_symbol),
+                'current_price': Decimal(str(info.get('regularMarketPrice', 0))),
+                'day_high': Decimal(str(info.get('dayHigh', 0))),
+                'day_low': Decimal(str(info.get('dayLow', 0))),
+                'market_cap': info.get('marketCap'),
+                'pe_ratio': info.get('trailingPE'),
+                'change_percent': info.get('regularMarketChangePercent', 0),
+                'volume': info.get('volume', 0)
+            }, True
     except Exception as e:
-        logger.error(f"Error fetching info for {symbol}: {str(e)}")
-    return None
+        logger.warning(f"YFinance API error for {symbol}: {str(e)}")
+    
+    # Fallback to stored data
+    try:
+        fallback = FallbackStockData.objects.get(symbol=clean_symbol)
+        return {
+            'symbol': clean_symbol,
+            'name': fallback.name,
+            'current_price': fallback.last_price,
+            'day_high': fallback.day_high,
+            'day_low': fallback.day_low,
+            'market_cap': fallback.market_cap,
+            'pe_ratio': fallback.pe_ratio,
+            'change_percent': 0,  # We don't store this in fallback
+            'volume': 0  # We don't store this in fallback
+        }, False
+    except FallbackStockData.DoesNotExist:
+        logger.error(f"No fallback data found for {symbol}")
+        return None, False
+
+def fetch_stock_info(symbol):
+    """Enhanced helper function to fetch comprehensive stock info with fallback"""
+    data, is_live = get_stock_data_with_fallback(symbol)
+    
+    if not data:
+        return None
+        
+    # Add additional calculated fields
+    sector = get_sector_from_name(data['name'])
+    ratios = calculate_financial_ratios(data) if is_live else {}
+    
+    result = {
+        'symbol': data['symbol'],
+        'name': data['name'],
+        'current_price': data['current_price'],
+        'day_high': data['day_high'],
+        'day_low': data['day_low'],
+        'market_cap': data['market_cap'],
+        'pe_ratio': data['pe_ratio'],
+        'change_percent': data['change_percent'],
+        'volume': data['volume'],
+        'sector': sector,
+        'is_live': is_live,
+        **ratios
+    }
+    
+    return result
 
 def search_stocks(query, filters=None):
     """
@@ -782,4 +799,4 @@ def calculate_fundamental_metrics(symbol):
         
     except Exception as e:
         logger.error(f"Error calculating fundamental metrics for {symbol}: {str(e)}")
-        return {'error': str(e)} 
+        return {'error': str(e)}
