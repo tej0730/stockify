@@ -1,0 +1,10 @@
+Django>=5.1,<5.2
+django-redis
+yfinance
+pandas
+numpy
+matplotlib
+seaborn
+openpyxl
+pdfkit
+requests
