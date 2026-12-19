@@ -4,6 +4,18 @@ A virtual stock portfolio manager for Indian (NSE) stocks, built with Django. Us
 
 Built by Tej Doshi as a six-month academic project at Gujarat University.
 
+## Screenshots
+
+Demo account with virtual funds.
+
+| Dashboard | Portfolio |
+|---|---|
+| ![Dashboard](docs/screenshots/dashboard.png) | ![Portfolio](docs/screenshots/portfolio.png) |
+
+| Stock details | Technical analysis |
+|---|---|
+| ![Stock details](docs/screenshots/stock.png) | ![Technical analysis](docs/screenshots/technical.png) |
+
 ## Features
 
 - **Accounts:** sign up, log in, and start with a virtual balance of ₹10 lakh

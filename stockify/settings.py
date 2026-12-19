@@ -73,9 +73,6 @@ TEMPLATES = [
 # Add templates directory
 TEMPLATES[0]['DIRS'] = [BASE_DIR / "templates"]
 
-# Static files
-STATICFILES_DIRS = [BASE_DIR / "static"]
-
 
 WSGI_APPLICATION = 'stockify.wsgi.application'
 

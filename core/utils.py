@@ -142,6 +142,10 @@ def is_valid_stock(symbol):
     # Try BSE if NSE fails
     return bool(get_cached_stock_info(f"{symbol}.BO"))
 
+def market_cap_in_crores(market_cap):
+    """Convert a market cap in rupees to crores"""
+    return market_cap / 10000000 if market_cap else None
+
 def format_market_cap(market_cap):
     """Format market cap in Indian currency format"""
     if not market_cap:
@@ -149,7 +153,7 @@ def format_market_cap(market_cap):
     
     crore = market_cap / 10000000  # Convert to crores
     if crore >= 100000:
-        return f"₹{crore/1000:.2f}L Cr"
+        return f"₹{crore/100000:.2f}L Cr"
     return f"₹{crore:.2f} Cr"
 
 def format_large_number(number):
@@ -213,7 +217,7 @@ def get_stock_data_with_fallback(symbol):
             'current_price': fallback.last_price,
             'day_high': fallback.day_high,
             'day_low': fallback.day_low,
-            'market_cap': fallback.market_cap,
+            'market_cap': fallback.market_cap * 10000000 if fallback.market_cap else None,  # stored in crores
             'pe_ratio': fallback.pe_ratio,
             'change_percent': 0,  # We don't store this in fallback
             'volume': 0  # We don't store this in fallback

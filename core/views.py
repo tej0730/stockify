@@ -13,7 +13,7 @@ from django.http import JsonResponse, HttpResponse
 from django.utils import timezone
 from .models import VirtualFunds, Portfolio, Transaction, Watchlist, FallbackStockData
 from django.views.decorators.http import require_http_methods
-from .utils import search_stocks, is_valid_stock, get_example_searches, SECTORS, INDIAN_STOCKS_BY_SECTOR, analyze_seasonal_trends, calculate_technical_indicators, calculate_fundamental_metrics, get_stock_data_with_fallback
+from .utils import search_stocks, is_valid_stock, get_example_searches, SECTORS, INDIAN_STOCKS_BY_SECTOR, analyze_seasonal_trends, calculate_technical_indicators, calculate_fundamental_metrics, get_stock_data_with_fallback, market_cap_in_crores
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 from openpyxl import Workbook
@@ -237,17 +237,6 @@ def dashboard_view(request):
             if performer['pl_percentage'] >= 10:
                 suggestions.append(f"Consider booking profits in {performer['symbol']} as it's up {performer['pl_percentage']:.1f}%")
 
-    # Get market news
-    try:
-        default_news = [
-            {"headline": "Markets end higher led by IT, bank stocks", "source": "Default", "date": "Today"},
-            {"headline": "Sensex, Nifty close at record highs", "source": "Default", "date": "Today"},
-            {"headline": "FIIs remain net buyers in Indian markets", "source": "Default", "date": "Today"}
-        ]
-        market_news = default_news
-    except Exception:
-        market_news = default_news
-
     context = {
         'virtual_funds': virtual_funds,
         'total_portfolio_value': total_portfolio_value,
@@ -257,7 +246,6 @@ def dashboard_view(request):
         'recent_transactions': recent_transactions,
         'watchlist_items': watchlist_items,
         'suggestions': suggestions[:2],  # Limit to 2 suggestions
-        'market_news': market_news[:5],  # Limit to 5 news items
         'last_updated': timezone.now(),
         'has_offline_data': has_offline_data,
         'has_missing_data': has_missing_data,
@@ -305,7 +293,7 @@ def explore_stocks_view(request):
                     'price': data['current_price'],
                     'change': data['change_percent'],
                     'volume': data['volume'],
-                    'market_cap': data['market_cap'],
+                    'market_cap': market_cap_in_crores(data['market_cap']),
                     'pe_ratio': data['pe_ratio'],
                     'day_high': data['day_high'],
                     'day_low': data['day_low'],
@@ -325,7 +313,7 @@ def explore_stocks_view(request):
                     'price': data['current_price'],
                     'change': data['change_percent'],
                     'volume': data['volume'],
-                    'market_cap': data['market_cap'],
+                    'market_cap': market_cap_in_crores(data['market_cap']),
                     'pe_ratio': data['pe_ratio'],
                     'day_high': data['day_high'],
                     'day_low': data['day_low'],
@@ -360,7 +348,7 @@ def watchlist_view(request):
                 'price': info.get('currentPrice', info.get('regularMarketPrice', 'N/A')),
                 'change': info.get('regularMarketChangePercent', 'N/A'),
                 'volume': info.get('volume', 'N/A'),
-                'market_cap': info.get('marketCap', 'N/A'),
+                'market_cap': market_cap_in_crores(info.get('marketCap')),
                 'pe_ratio': info.get('trailingPE', 'N/A'),
             }
             watchlist_data.append(stock_data)
@@ -491,7 +479,7 @@ def trade_stock(request):
             quantity = int(request.POST.get('quantity', 0))
             trade_type = request.POST.get('trade_type')  # 'BUY' or 'SELL'
             
-            if not symbol or not quantity or not trade_type:
+            if not symbol or not quantity or trade_type not in ('BUY', 'SELL'):
                 return JsonResponse({'error': 'Invalid parameters'}, status=400)
             
             if quantity <= 0:
@@ -567,7 +555,7 @@ def trade_stock(request):
                 
                 return JsonResponse({
                     'success': True,
-                    'message': f'Successfully {trade_type.lower()}ed {quantity} shares of {symbol}',
+                    'message': f'Successfully {"bought" if trade_type == "BUY" else "sold"} {quantity} shares of {symbol}',
                     'new_balance': float(final_balance)
                 })
                 
@@ -769,7 +757,7 @@ def stock_detail_view(request, symbol):
             'price': info.get('currentPrice', info.get('regularMarketPrice', 'N/A')),
             'change': info.get('regularMarketChangePercent', 'N/A'),
             'volume': info.get('volume', 'N/A'),
-            'market_cap': info.get('marketCap', 'N/A'),
+            'market_cap': market_cap_in_crores(info.get('marketCap')),
             'pe_ratio': info.get('trailingPE', 'N/A'),
             'eps': info.get('trailingEps', 'N/A'),
             'dividend_yield': info.get('dividendYield', 'N/A'),
